@@ -190,13 +190,10 @@ export function createKart(character = {}) {
   root.userData.blobShadow = shadow;
   const steeringArms = [];
   const eyePupils = [];
-  const portraitDriverParts = [];
-  let markingDriver = false;
 
   function add(geometry, material, x, y, z) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    if (markingDriver) portraitDriverParts.push(mesh);
     root.add(mesh);
     return mesh;
   }
@@ -208,7 +205,6 @@ export function createKart(character = {}) {
     const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(.05, direction.length() - radius * 2), 5, 8), material);
     mesh.position.copy(from).add(to).multiplyScalar(.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-    if (markingDriver) portraitDriverParts.push(mesh);
     root.add(mesh);
     return mesh;
   }
@@ -242,7 +238,6 @@ export function createKart(character = {}) {
   for (let fin = 0; fin < 4; fin++) add(new THREE.BoxGeometry(.035, .12, .25), METAL_MATERIAL, (fin - 1.5) * .16, .16, .94);
 
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
-  markingDriver = true;
   const torso = add(new THREE.CapsuleGeometry(.19, .46, 5, 10), suitMaterial, 0, .82, -.12);
   torso.rotation.x = -.12;
   add(new THREE.CylinderGeometry(.075, .09, .14, 10), faceMaterial, 0, 1.12, -.1);
@@ -384,14 +379,12 @@ export function createKart(character = {}) {
     capeShape.moveTo(-.2, .95); capeShape.lineTo(.2, .95); capeShape.lineTo(.62, .18); capeShape.lineTo(-.62, .18); capeShape.closePath();
     const cape = new THREE.Mesh(new THREE.ShapeGeometry(capeShape), new THREE.MeshStandardMaterial({ color: character.cape, side: THREE.DoubleSide }));
     cape.position.set(0, 0, .42); cape.rotation.x = .08; root.add(cape);
-    portraitDriverParts.push(cape);
     root.userData.cape = cape;
     const innerShape = new THREE.Shape();
     innerShape.moveTo(-.14, .82); innerShape.lineTo(.14, .82); innerShape.lineTo(.47, .24); innerShape.lineTo(-.47, .24); innerShape.closePath();
     const innerColor = character.id === 'night-knight' ? 0xffffff : character.suit ?? 0xffe5d5;
     const innerCape = new THREE.Mesh(new THREE.ShapeGeometry(innerShape), new THREE.MeshStandardMaterial({ color: innerColor, side: THREE.DoubleSide }));
     innerCape.position.set(0, .015, .435); root.add(innerCape);
-    portraitDriverParts.push(innerCape);
     root.userData.innerCape = innerCape;
   }
   if (character.silhouette === 'ears') {
@@ -431,25 +424,6 @@ export function createKart(character = {}) {
       bracelet.rotation.y = Math.PI / 2;
     }
   }
-
-  markingDriver = false;
-  const portraitNames = {
-    'captain-comet': 'comet', 'night-knight': 'knight', 'velocity-vex': 'vex',
-    'amazon-astra': 'astra', 'tide-king': 'tide', 'emerald-beacon': 'beacon',
-    'steel-titan': 'titan', 'shadow-lynx': 'lynx',
-  };
-  portraitDriverParts.forEach(part => { part.visible = false; });
-  const portrait = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.TextureLoader().load(`assets/${portraitNames[character.id] || 'comet'}.jpg`),
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-  }));
-  portrait.scale.set(1.05, 1.52, 1);
-  portrait.position.set(0, 1.22, -.02);
-  portrait.renderOrder = 2;
-  root.add(portrait);
-  root.userData.driverPortrait = portrait;
 
   const wingMaterial = character.id === 'night-knight' ? new THREE.MeshStandardMaterial({ color: 0x171b24, metalness: .3 }) : bodyMaterial;
   add(new THREE.BoxGeometry(1.35, .12, .22), wingMaterial, 0, .98, .88);
