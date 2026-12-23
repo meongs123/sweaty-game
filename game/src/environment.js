@@ -8,6 +8,28 @@ const START_SIGHTLINE_START = .94;
 const START_SIGHTLINE_END = .06;
 const SURFACE_TEXTURES = new Map();
 
+function paintedPineTexture() {
+  if (SURFACE_TEXTURES.has('pine')) return SURFACE_TEXTURES.get('pine');
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const wash = context.createLinearGradient(0, 0, 128, 128);
+  wash.addColorStop(0, '#173c35'); wash.addColorStop(.52, '#427654'); wash.addColorStop(1, '#17352e');
+  context.fillStyle = wash; context.fillRect(0, 0, 128, 128);
+  for (let stroke = 0; stroke < 46; stroke++) {
+    const y = (stroke * 29) % 128;
+    context.strokeStyle = stroke % 3 ? 'rgba(164,190,105,.48)' : 'rgba(17,50,44,.62)';
+    context.lineWidth = 2 + stroke % 3;
+    context.beginPath(); context.moveTo(8, y); context.lineTo(36 + stroke % 9 * 8, y + (stroke % 2 ? -5 : 6)); context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2); texture.anisotropy = 8;
+  SURFACE_TEXTURES.set('pine', texture);
+  return texture;
+}
+
 function surfaceTexture(kind) {
   if (SURFACE_TEXTURES.has(kind)) return SURFACE_TEXTURES.get(kind);
   const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
@@ -230,7 +252,7 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
   const canopyColors = mapId === 2
     ? [0x193c3c, 0x234e50, 0x2b6260, 0x39736d]
     : [0x236b43, 0x298350, 0x368f4d, 0x4b9a4c];
-  const foliageTexture = surfaceTexture('foliage');
+  const foliageTexture = mapId === 2 ? paintedPineTexture() : surfaceTexture('foliage');
   const totalTrees = TREE_COUNT_PER_SIDE * 2;
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, totalTrees);
   const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(.08, .15, 1.15, 6), branchMaterial, totalTrees * 2);
@@ -269,6 +291,90 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
     }
   }
   scene.add(trunks, branches, ...canopies);
+}
+
+function createPaintedPineGroves(scene, track, assets, count = 34) {
+  const bark = new THREE.MeshStandardMaterial({ color: 0x745039, map: surfaceTexture('bark'), roughness: .96 });
+  const needles = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintedPineTexture(), bumpMap: bumpClone(paintedPineTexture()), bumpScale: .09, roughness: .94, flatShading: true });
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.24, .42, 5, 8), bark, count);
+  const layers = [0, 1, 2].map(index => new THREE.InstancedMesh(new THREE.ConeGeometry(2.8 - index * .48, 4.2, 8), needles, count));
+  for (let index = 0; index < count; index++) {
+    const progress = safeProgress(index, count);
+    const side = index % 2 ? 1 : -1;
+    const size = .82 + (index % 5) * .11;
+    const lateral = side * (24 + index % 5 * 2.1);
+    const trunkPosition = placeAtTrack(track, progress, lateral, 2.5 * size);
+    setTransform(trunk, index, trunkPosition, size);
+    for (let layer = 0; layer < layers.length; layer++) {
+      const crown = placeAtTrack(track, progress, lateral, (4.8 + layer * 1.8) * size);
+      setTransform(layers[layer], index, crown, size * (1.12 - layer * .13));
+      const shade = .84 + (index % 4) * .045;
+      layers[layer].setColorAt(index, new THREE.Color().setHSL(.39, .38, shade * .34));
+    }
+    registerAsset(assets, trunkPosition, progress, 3.1 * size);
+  }
+  scene.add(trunk, ...layers);
+}
+
+function createPalmGroves(scene, track, assets, count = 14) {
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x88603e, map: surfaceTexture('bark'), roughness: .95 });
+  const palmLeaf = new THREE.MeshStandardMaterial({ color: 0x41935a, map: surfaceTexture('foliage'), roughness: .82, side: THREE.DoubleSide, flatShading: true });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.2, .43, 7, 9), trunkMaterial, count);
+  const frondGeometry = new THREE.PlaneGeometry(.8, 3.8);
+  const fronds = new THREE.InstancedMesh(frondGeometry, palmLeaf, count * 7);
+  for (let index = 0; index < count; index++) {
+    const progress = safeProgress(index, count);
+    const side = index % 2 ? 1 : -1;
+    const size = .82 + index % 4 * .12;
+    const lateral = side * (22 + index % 4 * 2.6);
+    const trunkPosition = placeAtTrack(track, progress, lateral, 3.5 * size);
+    setTransform(trunks, index, trunkPosition, size);
+    const crown = placeAtTrack(track, progress, lateral, 6.8 * size);
+    for (let frond = 0; frond < 7; frond++) {
+      const angle = frond / 7 * Math.PI * 2;
+      const pose = new THREE.Object3D();
+      pose.position.copy(crown).add(new THREE.Vector3(Math.cos(angle) * .75 * size, -.3 * size, Math.sin(angle) * .75 * size));
+      pose.rotation.set(-.28, angle, -Math.PI / 2.7);
+      pose.scale.setScalar(size);
+      pose.updateMatrix();
+      fronds.setMatrixAt(index * 7 + frond, pose.matrix);
+      fronds.setColorAt(index * 7 + frond, new THREE.Color().setHSL(.32 + (index % 3) * .015, .48, .36 + (frond % 3) * .035));
+    }
+    registerAsset(assets, trunkPosition, progress, 3.1 * size);
+  }
+  scene.add(trunks, fronds);
+}
+
+function createCypressGrove(scene, track, assets) {
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x79523c, map: surfaceTexture('bark'), roughness: .96 });
+  const foliageMaterial = new THREE.MeshStandardMaterial({ color: 0x476b45, map: surfaceTexture('foliage'), roughness: .96, flatShading: true });
+  const count = 12;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.28, .52, 6, 9), trunkMaterial, count);
+  const crowns = [0, 1, 2].map(layer => new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), foliageMaterial, count));
+  for (let index = 0; index < count; index++) {
+    const progress = .84 + index / (count - 1) * .08;
+    const side = index % 2 ? -1 : 1;
+    const lateral = side * (31 + (index % 4) * 2.5);
+    const size = .82 + index % 4 * .12;
+    const base = placeAtTrack(track, progress, lateral, 3 * size);
+    setTransform(trunks, index, base, size);
+    for (let layer = 0; layer < 3; layer++) {
+      const crown = placeAtTrack(track, progress, lateral, (4.1 + layer * 1.25) * size);
+      setTransform(crowns[layer], index, crown, size * (1.5 - layer * .16));
+      crowns[layer].setColorAt(index, new THREE.Color().setHSL(.30 + (index % 3) * .018, .34, .29 + layer * .045));
+    }
+    registerAsset(assets, base, progress, 3.4 * size);
+  }
+  scene.add(trunks, ...crowns);
+  const kneeMaterial = new THREE.MeshStandardMaterial({ color: 0x73513d });
+  for (let index = 0; index < 16; index++) {
+    const progress = .85 + index / 15 * .07;
+    const side = index % 2 ? -1 : 1;
+    const knee = new THREE.Mesh(new THREE.ConeGeometry(.42, 1.25, 7), kneeMaterial);
+    knee.position.copy(placeAtTrack(track, progress, side * (29 + index % 5 * 2.6), .62));
+    scene.add(knee);
+    registerAsset(assets, knee, progress, .5);
+  }
 }
 
 function createStripedTents(scene, track, assets) {
@@ -1089,6 +1195,8 @@ export function createEnvironment(scene, track, mapId = 1) {
   const sky = createSky(scene, track, mapId);
   if (mapId === 1) {
     createTreeInstances(scene, track, registeredAssets);
+    createPaintedPineGroves(scene, track, registeredAssets, 30);
+    createPalmGroves(scene, track, registeredAssets, 12);
     createInstancedGroundDetails(scene, track, registeredAssets);
     createBuildingsAndBillboards(scene, track, registeredAssets);
     createStripedTents(scene, track, registeredAssets);
@@ -1106,6 +1214,8 @@ export function createEnvironment(scene, track, mapId = 1) {
     createLampsAndContainers(scene, track, registeredAssets);
   } else if (mapId === 4) {
     createTreeInstances(scene, track, registeredAssets, mapId);
+    createPalmGroves(scene, track, registeredAssets, 16);
+    createCypressGrove(scene, track, registeredAssets);
     createFarmFeatures(scene, track, registeredAssets);
   }
 
