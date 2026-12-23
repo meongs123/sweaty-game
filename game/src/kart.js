@@ -294,6 +294,8 @@ export function createKart(character = {}) {
   add(new THREE.TubeGeometry(rollHoopCurve, 20, .045, 8, false), METAL_MATERIAL, 0, 0, 0);
 
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
+  const coloredSeatShell = add(new THREE.SphereGeometry(1, 18, 12), bodyMaterial, 0, .68, .43);
+  coloredSeatShell.scale.set(.49, .43, .17);
   const seatBack = add(new THREE.SphereGeometry(1, 16, 12), darkMaterial, 0, .77, .42);
   seatBack.scale.set(.37, .39, .13);
   add(new THREE.BoxGeometry(.58, .1, .16), accentMaterial, 0, 1.04, .47); // bucket headrest
@@ -492,8 +494,8 @@ export function createKart(character = {}) {
   const driverGroup = new THREE.Group();
   const driverParts = root.children.slice(driverStartIndex);
   for (const part of driverParts) driverGroup.add(part);
-  driverGroup.scale.setScalar(1.6);
-  driverGroup.position.y = -.28;
+  driverGroup.scale.setScalar(1.2);
+  driverGroup.position.y = -.12;
   const steeringColumn = new THREE.Mesh(new THREE.CylinderGeometry(.035, .045, .27, 10), METAL_MATERIAL);
   steeringColumn.position.set(0, .64, -.43);
   steeringColumn.rotation.x = -.5;

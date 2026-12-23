@@ -1131,6 +1131,23 @@ function createFarmFeatures(scene, track, assets) {
     void index;
   }
 
+  const shedSites = [.04, .22, .39, .56, .73, .9, .97];
+  for (const [index, progress] of shedSites.entries()) {
+    const side = index % 2 ? 1 : -1;
+    const shed = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(7.2, 5.1, 6.2), barnRed);
+    body.position.y = 2.55; shed.add(body);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.5, 3, 4), roofMaterial);
+    roof.position.y = 6.55; roof.rotation.y = Math.PI / 4; shed.add(roof);
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.55, 8.5, 14), siloMaterial);
+    silo.position.set(side * 5.2, 4.25, .1); shed.add(silo);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.4, 14), roofMaterial);
+    cap.position.set(side * 5.2, 9.2, .1); shed.add(cap);
+    shed.position.copy(placeAtTrack(track, progress, side * 29));
+    shed.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(shed); registerAsset(assets, shed, progress, 7.2);
+  }
+
   const farmhouse = new THREE.Group();
   const farmhouseWall = new THREE.MeshStandardMaterial({ color: 0xe4d4ad, roughness: .8 });
   const house = new THREE.Mesh(new THREE.BoxGeometry(9, 5.5, 7), farmhouseWall);
@@ -1161,6 +1178,11 @@ function createFarmFeatures(scene, track, assets) {
   }
   windmill.position.copy(windmillCenter);
   scene.add(windmill); registerAsset(assets, windmillCenter, windmillProgress, 4.2);
+  const farWindmillProgress = .36;
+  const farWindmill = windmill.clone(true);
+  farWindmill.position.copy(placeAtTrack(track, farWindmillProgress, 38));
+  farWindmill.rotation.y = Math.atan2(track.tangent(farWindmillProgress).x, track.tangent(farWindmillProgress).z);
+  scene.add(farWindmill); registerAsset(assets, farWindmill, farWindmillProgress, 4.2);
 
   const fenceMaterial = new THREE.MeshStandardMaterial({ color: 0x795239, roughness: .94 });
   const fencePost = new THREE.InstancedMesh(new THREE.BoxGeometry(.14, 1.25, .14), fenceMaterial, 220);
@@ -1178,12 +1200,12 @@ function createFarmFeatures(scene, track, assets) {
 
   const cropGeometry = new THREE.ConeGeometry(.14, 1.8, 5);
   const cropMaterials = [0x598340, 0xc1a34e, 0x76964a].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-  for (let row = 0; row < 6; row++) {
-    const cropRow = new THREE.InstancedMesh(cropGeometry, cropMaterials[row % cropMaterials.length], 48);
-    for (let index = 0; index < 48; index++) {
-      const progress = safeProgress(index, 48);
+  for (let row = 0; row < 10; row++) {
+    const cropRow = new THREE.InstancedMesh(cropGeometry, cropMaterials[row % cropMaterials.length], 64);
+    for (let index = 0; index < 64; index++) {
+      const progress = safeProgress(index, 64);
       const side = row % 2 ? 1 : -1;
-      const lateral = side * (22 + row * 1.1);
+      const lateral = side * (18.8 + row * 1.25);
       const position = placeAtTrack(track, progress, lateral, .9);
       setTransform(cropRow, index, position, .8 + (index % 3) * .1, index * .25);
       if (index % 12 === 0) registerAsset(assets, position, progress, .4);
@@ -1192,8 +1214,8 @@ function createFarmFeatures(scene, track, assets) {
   }
 
   const hayMaterial = new THREE.MeshStandardMaterial({ color: 0xd4ad59, roughness: 1 });
-  for (let index = 0; index < 28; index++) {
-    const progress = safeProgress(index, 28);
+  for (let index = 0; index < 52; index++) {
+    const progress = safeProgress(index, 52);
     const side = index % 2 ? 1 : -1;
     const bale = new THREE.Mesh(new THREE.CylinderGeometry(.8, .8, 1.35, 12), hayMaterial);
     bale.rotation.z = Math.PI / 2;
