@@ -84,7 +84,7 @@ function createSky(scene, track, mapId = 1) {
   const palettes = {
     1: [0x8dbdde, 0x78bfe9, 0x3984c4],
     2: [0x9b778d, 0x9b5485, 0x313e63],
-    3: [0x131b34, 0x1b2145, 0x080c22],
+    3: [0x536c84, 0x526c91, 0x253b63],
     4: [0x78bbd5, 0x72c9eb, 0x368cc8],
   }[mapId];
   const skyMaterial = new THREE.ShaderMaterial({
@@ -589,9 +589,10 @@ function createBeachFeatures(scene, track, assets) {
   for (let index = 0; index <= waterSamples; index++) {
     const progress = index / waterSamples;
     const center = track.point(progress);
-    const right = track.side(progress).negate();
+    // Positive track side is screen-left when following the spline tangent.
+    const left = track.side(progress);
     for (const offset of [9, 129]) {
-      const vertex = center.clone().addScaledVector(right, offset);
+      const vertex = center.clone().addScaledVector(left, offset);
       waterPositions.push(vertex.x, .15, vertex.z);
     }
     if (index < waterSamples) {
@@ -681,9 +682,9 @@ function createBeachFeatures(scene, track, assets) {
   for (let index = 0; index <= waterSamples; index++) {
     const progress = index / waterSamples;
     const center = track.point(progress);
-    const right = track.side(progress).negate();
+    const left = track.side(progress);
     for (const offset of [9, 11]) {
-      const vertex = center.clone().addScaledVector(right, offset);
+      const vertex = center.clone().addScaledVector(left, offset);
       foamPositions.push(vertex.x, .17, vertex.z);
     }
     if (index < waterSamples) {
@@ -701,7 +702,7 @@ function createBeachFeatures(scene, track, assets) {
     side: THREE.DoubleSide,
   }));
   scene.add(foam);
-  registerAsset(assets, track.point(.5).addScaledVector(track.side(.5).negate(), 69), .5);
+  registerAsset(assets, track.point(.5).addScaledVector(track.side(.5), 69), .5);
   const waves = [water, foam];
 
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x98643d });
@@ -766,7 +767,7 @@ function createBeachFeatures(scene, track, assets) {
   for (let index = 0; index < 4; index++) {
     const progress = .12 + index * .19;
     const boat = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 4.2, 4, 8), boatMaterial);
-    boat.position.copy(placeAtTrack(track, progress, -35, .35));
+    boat.position.copy(placeAtTrack(track, progress, 35, .35));
     boat.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z) + Math.PI / 2;
     scene.add(boat);
     registerAsset(assets, boat, progress, 3.3);

@@ -38,10 +38,10 @@ document.querySelector('#world').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const nightCity = selectedMap === 3;
-const fogColor = nightCity ? 0x131b34 : selectedMap === 2 ? 0x9b778d : selectedMap === 4 ? 0x78bbd5 : 0x8dbdde;
-scene.fog = new THREE.Fog(fogColor, 140, Math.min(MAPS[selectedMap].fog, nightCity ? 360 : 470));
-scene.add(new THREE.HemisphereLight(nightCity ? 0x354879 : selectedMap === 2 ? 0xc2bdd1 : 0xd8eeff, nightCity ? 0x101628 : 0x534a54, nightCity ? .9 : selectedMap === 2 ? 1.7 : 2.35));
-const sunlight = new THREE.DirectionalLight(nightCity ? 0x7c91d2 : selectedMap === 2 ? 0xf09b91 : 0xffcfaa, nightCity ? .55 : 3.1);
+const fogColor = nightCity ? 0x536c84 : selectedMap === 2 ? 0x9b778d : selectedMap === 4 ? 0x78bbd5 : 0x8dbdde;
+scene.fog = new THREE.Fog(fogColor, nightCity ? 185 : 140, Math.min(MAPS[selectedMap].fog, nightCity ? 560 : 470));
+scene.add(new THREE.HemisphereLight(nightCity ? 0x9ebbd5 : selectedMap === 2 ? 0xc2bdd1 : 0xd8eeff, nightCity ? 0x374456 : 0x534a54, nightCity ? 1.8 : selectedMap === 2 ? 1.7 : 2.35));
+const sunlight = new THREE.DirectionalLight(nightCity ? 0xa9c6ec : selectedMap === 2 ? 0xf09b91 : 0xffcfaa, nightCity ? 1.05 : 3.1);
 sunlight.position.set(-80, nightCity ? 100 : selectedMap === 2 ? 42 : 88, -90);
 sunlight.castShadow = !nightCity;
 sunlight.shadow.mapSize.set(1024, 1024);
@@ -58,6 +58,11 @@ scene.add(rimLight);
 const magentaFill = new THREE.PointLight(0xff4ebf, 75, 95, 2);
 magentaFill.position.set(-38, 18, -22);
 scene.add(magentaFill);
+if (nightCity) {
+  const cityFill = new THREE.PointLight(0x68dfff, 95, 150, 1.7);
+  cityFill.position.set(42, 32, 10);
+  scene.add(cityFill);
+}
 
 const track = createTrack(scene, selectedMap);
 const environment = createEnvironment(scene, track, selectedMap);
@@ -322,19 +327,45 @@ function useItem(owner, item, isPlayer = false) {
     owner.shield = 1;
     if (isPlayer) {
       if (shieldMesh) scene.remove(shieldMesh);
-      shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.35, 18, 12), new THREE.MeshBasicMaterial({ color: 0x64e9ff, transparent: true, opacity: .24, wireframe: true }));
+      shieldMesh = new THREE.Group();
+      const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.38, 24, 16), new THREE.MeshBasicMaterial({ color: 0x43dcff, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }));
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(1.42, 20, 14), new THREE.MeshBasicMaterial({ color: 0x7af2ff, transparent: true, opacity: .58, wireframe: true, depthWrite: false }));
+      shieldMesh.add(bubble, shell, new THREE.PointLight(0x38dfff, 5, 5));
       kart.add(shieldMesh); playGameTone(720); feed('SHIELD ACTIVE');
     }
   } else if (item === 'BANANA') {
     const forward = forwardVector(owner.heading);
-    const position = new THREE.Vector3(owner.position.x - forward.x * 2.4, .45, owner.position.z - forward.z * 2.4);
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffdf36 }));
-    mesh.position.copy(position); scene.add(mesh); bananas.push({ mesh, position, owner });
+    const position = new THREE.Vector3(owner.position.x - forward.x * 2.4, .55, owner.position.z - forward.z * 2.4);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-.58, -.08, 0), new THREE.Vector3(-.34, .22, 0),
+      new THREE.Vector3(.06, .32, 0), new THREE.Vector3(.42, .12, 0),
+      new THREE.Vector3(.57, -.2, 0),
+    ]);
+    const mesh = new THREE.Group();
+    const peel = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, .19, 10, false), new THREE.MeshStandardMaterial({ color: 0xffdf28, emissive: 0xa75e05, emissiveIntensity: .35, roughness: .42 }));
+    mesh.add(peel);
+    mesh.add(new THREE.PointLight(0xffd51c, 5, 4));
+    mesh.position.copy(position);
+    scene.add(mesh); bananas.push({ mesh, position, owner });
     playGameTone(260); feed(`${isPlayer ? 'YOU' : 'RIVAL'} DROPPED BANANA`);
   } else if (item === 'MISSILE') {
     const candidates = bots.filter(bot => bot.vehicle !== owner && bot.progress > track.nearest(new THREE.Vector3(owner.position.x, 0, owner.position.z)).progress);
     const target = candidates.sort((a, b) => a.progress - b.progress)[0];
-    if (target) missiles.push({ target, time: 1.1, owner });
+    if (target) {
+      const missile = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.CapsuleGeometry(.18, .75, 5, 10), new THREE.MeshStandardMaterial({ color: 0xff634c, emissive: 0xe82d1b, emissiveIntensity: 1.25, metalness: .35, roughness: .24 }));
+      shell.rotation.x = Math.PI / 2;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(.2, .42, 10), new THREE.MeshBasicMaterial({ color: 0xffeb9c }));
+      nose.rotation.x = -Math.PI / 2;
+      nose.position.z = -.55;
+      const trail = new THREE.Mesh(new THREE.ConeGeometry(.2, 1.15, 9), new THREE.MeshBasicMaterial({ color: 0xffa231, transparent: true, opacity: .8 }));
+      trail.rotation.x = Math.PI / 2;
+      trail.position.z = .82;
+      missile.add(shell, nose, trail, new THREE.PointLight(0xff582e, 8, 6));
+      missile.position.set(owner.position.x, 1.05, owner.position.z);
+      scene.add(missile);
+      missiles.push({ target, time: 1.1, owner, mesh: missile });
+    }
     playGameTone(390); feed(target ? 'MISSILE INCOMING!' : 'MISSILE FIRED');
   }
 }
@@ -462,8 +493,22 @@ function update(deltaTime) {
     else if (hitBot) { spinTarget(hitBot.vehicle, `${hitBot.name} HIT BANANA`); scene.remove(banana.mesh); bananas.splice(index, 1); }
   }
   for (let index = missiles.length - 1; index >= 0; index--) {
-    missiles[index].time -= deltaTime;
-    if (missiles[index].time <= 0) { spinTarget(missiles[index].target.vehicle, 'MISSILE HIT!'); missiles.splice(index, 1); }
+    const missile = missiles[index];
+    missile.time -= deltaTime;
+    const targetPosition = missile.target.vehicle.position;
+    const launchPosition = missile.owner.position;
+    const travel = THREE.MathUtils.clamp(1 - missile.time / 1.1, 0, 1);
+    missile.mesh.position.set(
+      THREE.MathUtils.lerp(launchPosition.x, targetPosition.x, travel),
+      1.05 + Math.sin(travel * Math.PI) * 1.7,
+      THREE.MathUtils.lerp(launchPosition.z, targetPosition.z, travel),
+    );
+    missile.mesh.lookAt(targetPosition.x, 1, targetPosition.z);
+    if (missile.time <= 0) {
+      spinTarget(missile.target.vehicle, 'MISSILE HIT!');
+      scene.remove(missile.mesh);
+      missiles.splice(index, 1);
+    }
   }
   const closeRivalBehind = bots.some(bot => {
     const gap = Math.hypot(bot.vehicle.position.x - vehicle.position.x, bot.vehicle.position.z - vehicle.position.z);

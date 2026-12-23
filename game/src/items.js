@@ -7,16 +7,21 @@ export function createRaceItems(scene, track) {
   const boxes = [];
   const pads = [];
   const questionMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const cubeMaterial = new THREE.MeshStandardMaterial({ color: 0x35e979, emissive: 0x087d34, emissiveIntensity: 1.4, transparent: true, opacity: .9 });
+  const cubeMaterial = new THREE.MeshStandardMaterial({ color: 0x68ff9a, emissive: 0x0cce57, emissiveIntensity: 2.1, transparent: true, opacity: .94, roughness: .18, metalness: .08 });
+  const glowMaterial = new THREE.MeshBasicMaterial({ color: 0x43ff9b, transparent: true, opacity: .76, depthWrite: false });
+  const haloGeometry = new THREE.TorusGeometry(1.02, .055, 8, 28);
   for (const progress of [.18, .47, .76]) {
     for (const lane of [-4.5, -2.25, 0, 2.25, 4.5]) {
       const group = new THREE.Group();
-      const cube = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), cubeMaterial);
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.48, 1.48), cubeMaterial);
+      const halo = new THREE.Mesh(haloGeometry, glowMaterial);
+      halo.rotation.x = Math.PI / 2;
+      halo.userData.noOutline = true;
       const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
       const context = canvas.getContext('2d'); context.font = 'bold 100px system-ui'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#fff'; context.fillText('?', 64, 68);
       const question = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
-      question.scale.set(.8, .8, 1); question.position.y = .05;
-      group.add(cube, question);
+      question.scale.set(.95, .95, 1); question.position.y = .05;
+      group.add(cube, halo, question);
       addToonOutline(cube, .07);
       const point = track.point(progress).addScaledVector(track.side(progress), lane);
       group.position.copy(point); group.position.y = 1.1;
