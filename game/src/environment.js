@@ -1,0 +1,685 @@
+import * as THREE from 'three';
+
+// Meter scale audit: trees about 6.5–9.6 m, tents 4 m, lamps 6 m,
+// and spectator figures about 1.7 m from foot to head.
+
+const TREE_COUNT_PER_SIDE = 96;
+const START_SIGHTLINE_START = .94;
+const START_SIGHTLINE_END = .06;
+
+function safeProgress(index, count) {
+  return .07 + (index / Math.max(1, count - 1)) * .86;
+}
+
+function registerAsset(assets, object, progress, radius = 0) {
+  const position = object.isVector3 ? object : object.position;
+  if (!position || !Number.isFinite(progress)) {
+    throw new TypeError('Environment asset registration requires a position and spline progress');
+  }
+  assets.push({ position: position.clone(), progress, radius });
+}
+
+function horizontalTrackDistance(track, position) {
+  const nearest = track.nearest(position);
+  const point = track.point(nearest.progress);
+  return Math.hypot(position.x - point.x, position.z - point.z);
+}
+
+function placeAtTrack(track, progress, lateral, height = 0) {
+  const position = track.point(progress);
+  lateral += Math.sign(lateral || 1) * (track.environmentOffset || 0);
+  position.addScaledVector(track.side(progress), lateral);
+  position.y += height;
+  return position;
+}
+
+function setTransform(instances, index, position, scale, rotationY = 0) {
+  const transform = new THREE.Object3D();
+  transform.position.copy(position);
+  transform.scale.setScalar(scale);
+  transform.rotation.y = rotationY;
+  transform.updateMatrix();
+  instances.setMatrixAt(index, transform.matrix);
+}
+
+function createSky(scene, track, mapId = 1) {
+  const driftingClouds = [];
+  const skyGeometry = new THREE.SphereGeometry(700, 36, 24);
+  const colors = [];
+  for (let index = 0; index < skyGeometry.attributes.position.count; index++) {
+    const height = Math.max(0, Math.min(1, skyGeometry.attributes.position.getY(index) / 700));
+    const base = mapId === 2 ? [.50, .55, .58] : mapId === 3 ? [.58, .72, .80] : mapId === 4 ? [.38, .72, .82] : [.48, .68, .82];
+    colors.push(base[0] + height * .16, base[1] + height * .14, base[2] + height * .12);
+  }
+  skyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  scene.add(new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+    fog: false,
+  })));
+
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(16, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffefbc }),
+  );
+  sun.position.set(-150, 125, -310);
+  scene.add(sun);
+
+  const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 1 });
+  const cloudGeometry = new THREE.SphereGeometry(1, 12, 8);
+  for (let cloudIndex = 0; cloudIndex < 24; cloudIndex++) {
+    const cloud = new THREE.Group();
+    const puffCount = 3 + cloudIndex % 3;
+    for (let puff = 0; puff < puffCount; puff++) {
+      const lobe = new THREE.Mesh(cloudGeometry, cloudMaterial);
+      lobe.position.set((puff - (puffCount - 1) / 2) * 9, puff % 2 * 2, 0);
+      lobe.scale.set(12, 5 + puff % 2 * 2, 8);
+      cloud.add(lobe);
+    }
+    cloud.position.set(-400 + cloudIndex * 38, 85 + cloudIndex % 4 * 18, -360);
+    scene.add(cloud);
+    driftingClouds.push(cloud);
+  }
+
+  const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x666b6d : mapId === 4 ? 0xe4cb8c : 0x71898b, roughness: 1 });
+  const hillGeometry = new THREE.SphereGeometry(1, 18, 12);
+  let minimumHillClearance = Infinity;
+  for (let hillIndex = 0; hillIndex < 18; hillIndex++) {
+    const hill = new THREE.Mesh(hillGeometry, hillMaterial);
+    const angle = hillIndex / 18 * Math.PI * 2;
+    hill.position.set(Math.cos(angle) * 500, -12, Math.sin(angle) * 500);
+    hill.scale.set(75 + hillIndex % 3 * 18, 38 + hillIndex % 4 * 7, 65);
+    scene.add(hill);
+    const horizontalDistance = horizontalTrackDistance(track, hill.position);
+    const hillRadius = Math.max(hill.scale.x, hill.scale.z);
+    const clearance = horizontalDistance - hillRadius;
+    minimumHillClearance = Math.min(minimumHillClearance, clearance);
+    console.assert(clearance >= 40, `Hill clearance failed: ${horizontalDistance.toFixed(1)} m from road, radius ${hillRadius.toFixed(1)} m`);
+  }
+  return { driftingClouds, minimumHillClearance };
+}
+
+function createTreeInstances(scene, track, assets, mapId = 1) {
+  const trunkGeometry = new THREE.CylinderGeometry(.3, .42, 3.8, 8);
+  const canopyGeometry = mapId === 2
+    ? new THREE.ConeGeometry(1, 2.1, 8)
+    : new THREE.SphereGeometry(1, 10, 8);
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x80583c, roughness: 1 });
+  const canopyColors = mapId === 2 ? [0x234e50, 0x2b6260, 0x39736d] : [0x298350, 0x368f4d, 0x4b9a4c];
+  const totalTrees = TREE_COUNT_PER_SIDE * 2;
+  const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, totalTrees);
+  const canopies = canopyColors.map(color => new THREE.InstancedMesh(
+    canopyGeometry,
+    new THREE.MeshStandardMaterial({ color, roughness: 1 }),
+    totalTrees,
+  ));
+
+  for (let treeIndex = 0; treeIndex < totalTrees; treeIndex++) {
+    const progress = safeProgress(treeIndex, totalTrees);
+    const side = treeIndex % 2 === 0 ? -1 : 1;
+    const lateral = side * (20 + (treeIndex % 4) * 2.2);
+    const size = .8 + (treeIndex % 5) * .09;
+    const base = placeAtTrack(track, progress, lateral, 1.9 * size);
+    setTransform(trunks, treeIndex, base, size);
+    registerAsset(assets, base, progress, .5 * size);
+    for (let cluster = 0; cluster < 3; cluster++) {
+      const offsetX = cluster === 0 ? -.75 : cluster === 1 ? .75 : 0;
+      const offsetY = cluster === 2 ? 4.8 : 3.7;
+      const crown = base.clone().add(new THREE.Vector3(offsetX * size, offsetY * size, 0));
+      setTransform(canopies[cluster], treeIndex, crown, size * (cluster === 2 ? 1.55 : 1.3));
+      registerAsset(assets, crown, progress, size * (cluster === 2 ? 1.55 : 1.3));
+    }
+  }
+  scene.add(trunks, ...canopies);
+}
+
+function createStripedTents(scene, track, assets) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#ed5b4e';
+  context.fillRect(0, 0, 128, 128);
+  context.fillStyle = '#fff4d9';
+  for (let stripe = 0; stripe < 8; stripe += 2) context.fillRect(stripe * 16, 0, 16, 128);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const tentMaterial = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide });
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x39495b });
+  const flagMaterial = new THREE.MeshStandardMaterial({ color: 0xffcf45, side: THREE.DoubleSide });
+  const flagShape = new THREE.Shape();
+  flagShape.moveTo(0, 0);
+  flagShape.lineTo(1.1, -.25);
+  flagShape.lineTo(0, -.65);
+  flagShape.closePath();
+  const flagGeometry = new THREE.ShapeGeometry(flagShape);
+
+  const tentProgresses = Array.from({ length: 18 }, (_, index) => safeProgress(index, 18));
+  for (const [index, progress] of tentProgresses.entries()) {
+    const side = index % 2 ? 1 : -1;
+    const point = placeAtTrack(track, progress, side * 22);
+    const tent = new THREE.Mesh(new THREE.ConeGeometry(3.8, 4, 8), tentMaterial);
+    tent.position.copy(point).add(new THREE.Vector3(0, 2, 0));
+    scene.add(tent);
+    registerAsset(assets, tent, progress, 3.8);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 5, 8), poleMaterial);
+    pole.position.copy(point).add(new THREE.Vector3(0, 2.5, 0));
+    scene.add(pole);
+    registerAsset(assets, pole, progress);
+    const flag = new THREE.Mesh(flagGeometry, flagMaterial);
+    flag.position.copy(point).add(new THREE.Vector3(0, 4.9, .1));
+    scene.add(flag);
+    registerAsset(assets, flag, progress);
+  }
+}
+
+function createGrandstand(scene, track, assets, wavingArms, progress = .015, lateral = -30) {
+  const center = placeAtTrack(track, progress, lateral);
+  const tangent = track.tangent(progress);
+  const angle = Math.atan2(tangent.x, tangent.z);
+  const stand = new THREE.Group();
+  const benchMaterial = new THREE.MeshStandardMaterial({ color: 0x3e586a });
+  for (let row = 0; row < 4; row++) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(16, .45, 1.5), benchMaterial);
+    bench.position.set(0, .35 + row * 1.45, row * .9);
+    stand.add(bench);
+    for (let spectator = 0; spectator < 15; spectator++) {
+      const color = [0xffd14f, 0xff5c67, 0x44d9ce, 0xf2e9d1][spectator % 4];
+      const crowdMaterial = new THREE.MeshStandardMaterial({ color });
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(.16, .98, 3, 6), crowdMaterial);
+      body.position.set(-5.7 + spectator * .8, .78 + row * 1.45, row * .9 - .2);
+      stand.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(.14, 8, 6), crowdMaterial);
+      head.position.set(-5.7 + spectator * .8, 1.57 + row * 1.45, row * .9 - .2);
+      stand.add(head);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.075, .42, 3, 5), crowdMaterial);
+      arm.position.set(-5.7 + spectator * .8 + .25, 1.4 + row * 1.45, row * .9 - .2);
+      arm.rotation.z = -.8;
+      stand.add(arm);
+      if (spectator % 3 === 0) wavingArms.push({ arm, phase: spectator * .4 });
+    }
+  }
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0xe8554c });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(18, .55, 5.2), roofMaterial);
+  roof.position.set(0, 6.7, 1.5);
+  stand.add(roof);
+  for (const x of [-6.3, 6.3]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.18, .18, 6.2, 8), benchMaterial);
+    post.position.set(x, 3.1, 1.5);
+    stand.add(post);
+  }
+  stand.position.copy(center);
+  stand.rotation.y = Math.PI + angle;
+  scene.add(stand);
+  registerAsset(assets, stand, progress, 9.2);
+}
+
+function createLampsAndContainers(scene, track, assets) {
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x384958, metalness: .35 });
+  const glowMaterial = new THREE.MeshBasicMaterial({ color: 0xffedac });
+  const lampProgresses = Array.from({ length: 22 }, (_, index) => safeProgress(index, 22));
+  for (const progress of lampProgresses) {
+    for (const side of [-1, 1]) {
+      const base = placeAtTrack(track, progress, side * 18);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.1, .15, 6, 8), poleMaterial);
+      pole.position.copy(base).add(new THREE.Vector3(0, 3, 0));
+      scene.add(pole);
+      registerAsset(assets, pole, progress);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, .12, .12), poleMaterial);
+      arm.position.copy(base).add(new THREE.Vector3(side * .8, 5.8, 0));
+      scene.add(arm);
+      const light = new THREE.Mesh(new THREE.SphereGeometry(.28, 10, 8), glowMaterial);
+      light.position.copy(base).add(new THREE.Vector3(side * 1.5, 5.7, 0));
+      scene.add(light);
+      registerAsset(assets, light, progress);
+    }
+  }
+
+  const colors = [0xd94f42, 0xe9ae3e, 0x3d9294, 0x4d6684];
+  for (let stack = 0; stack < 24; stack++) {
+    const progress = .08 + stack * .036;
+    for (let level = 0; level < 2; level++) {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 2.5, 2.5),
+        new THREE.MeshStandardMaterial({ color: colors[(stack + level) % colors.length] }),
+      );
+      const point = placeAtTrack(track, progress, 23 + level * 2);
+      crate.position.copy(point).add(new THREE.Vector3(0, 1.25 + level * 2.5, 0));
+      scene.add(crate);
+      registerAsset(assets, crate, progress, 3.5);
+    }
+  }
+}
+
+function createCornerSpectators(scene, track, assets, wavingArms) {
+  const palette = [0xffd14f, 0xff5c67, 0x44d9ce, 0xf2e9d1, 0xa477ef];
+  for (const [corner, progress] of [.15, .43, .73].entries()) {
+    for (const side of [-1, 1]) {
+      const center = placeAtTrack(track, progress, side * 20);
+      const group = new THREE.Group();
+      for (let person = 0; person < 5; person++) {
+        const color = new THREE.MeshStandardMaterial({ color: palette[(person + corner) % palette.length] });
+        const x = (person - 2) * .8;
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(.16, .98, 3, 6), color);
+        body.position.set(x, .78, 0);
+        group.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(.14, 8, 6), color);
+        head.position.set(x, 1.57, 0);
+        group.add(head);
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(.07, .4, 3, 5), color);
+        arm.position.set(x + .23, 1.4, 0);
+        arm.rotation.z = -.8;
+        group.add(arm);
+        if (person % 2 === 0) wavingArms.push({ arm, phase: person + corner });
+      }
+      group.position.copy(center);
+      scene.add(group);
+      registerAsset(assets, group, progress);
+    }
+  }
+}
+
+function createGrassPatches(scene, track, assets) {
+  const patchGeometry = new THREE.CircleGeometry(4, 12);
+  const patchMaterials = [0x639650, 0x4b8347, 0x73a34f].map(color => new THREE.MeshBasicMaterial({ color }));
+  for (let index = 0; index < 72; index++) {
+    const progress = safeProgress(index, 72);
+    for (const side of [-1, 1]) {
+      const patch = new THREE.Mesh(patchGeometry, patchMaterials[index % patchMaterials.length]);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.copy(placeAtTrack(track, progress, side * (20 + index % 3 * 3)));
+      patch.position.y = -.12;
+      scene.add(patch);
+      registerAsset(assets, patch, progress);
+    }
+  }
+}
+
+function createInstancedGroundDetails(scene, track, assets) {
+  const bushGeometry = new THREE.SphereGeometry(1, 8, 6);
+  const bushMaterials = [0x277a3d, 0x408d43, 0x5a9845].map(color => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+  const bushCount = 260;
+  for (const [materialIndex, material] of bushMaterials.entries()) {
+    const bushes = new THREE.InstancedMesh(bushGeometry, material, bushCount);
+    for (let index = 0; index < bushCount; index++) {
+      const progress = safeProgress(index, bushCount);
+      const side = index % 2 ? 1 : -1;
+      const position = placeAtTrack(track, progress, side * (18.5 + (index % 8) * 2.4), .55);
+      setTransform(bushes, index, position, .45 + (index % 5) * .12);
+      if (materialIndex === 0) registerAsset(assets, position, progress, .9);
+    }
+    scene.add(bushes);
+  }
+
+  const rockGeometry = new THREE.DodecahedronGeometry(1, 0);
+  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x777b76, roughness: 1 });
+  const rocks = new THREE.InstancedMesh(rockGeometry, rockMaterial, 150);
+  for (let index = 0; index < 150; index++) {
+    const progress = safeProgress(index, 150);
+    const side = index % 2 ? 1 : -1;
+    const position = placeAtTrack(track, progress, side * (18 + index % 6 * 2.8), .5);
+    setTransform(rocks, index, position, .35 + index % 4 * .12, index * .63);
+    registerAsset(assets, position, progress, .8);
+  }
+  scene.add(rocks);
+
+  const flowerGeometry = new THREE.SphereGeometry(.09, 6, 5);
+  const flowerMaterials = [0xffe15a, 0xff7f9a, 0xf8f4dc, 0x9e7bff].map(color => new THREE.MeshBasicMaterial({ color }));
+  for (const material of flowerMaterials) {
+    const flowers = new THREE.InstancedMesh(flowerGeometry, material, 180);
+    for (let index = 0; index < 180; index++) {
+      const progress = safeProgress(index, 180);
+      const side = index % 2 ? 1 : -1;
+      const offset = side * (16.5 + (index % 9) * 1.6);
+      const position = placeAtTrack(track, progress, offset, .08);
+      setTransform(flowers, index, position, 1);
+      if (material === flowerMaterials[0]) registerAsset(assets, position, progress);
+    }
+    scene.add(flowers);
+  }
+
+  const fenceMaterial = new THREE.MeshStandardMaterial({ color: 0x785b3d });
+  const fencePosts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, 1.1, .12), fenceMaterial, 300);
+  const fenceRails = new THREE.InstancedMesh(new THREE.BoxGeometry(.1, .12, 1.4), fenceMaterial, 300);
+  for (let index = 0; index < 300; index++) {
+    const progress = safeProgress(index, 300);
+    const side = index % 2 ? 1 : -1;
+    const pose = placeAtTrack(track, progress, side * 18.5, .55);
+    const heading = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    setTransform(fencePosts, index, pose, 1, heading);
+    setTransform(fenceRails, index, pose.clone().add(new THREE.Vector3(0, .3, 0)), 1, heading);
+    registerAsset(assets, pose, progress, .8);
+  }
+  scene.add(fencePosts, fenceRails);
+
+  const coneMaterial = new THREE.MeshStandardMaterial({ color: 0xff7138, roughness: .55 });
+  const coneGeometry = new THREE.ConeGeometry(.28, .8, 8);
+  for (const progress of [.13, .4, .69]) {
+    for (const side of [-1, 1]) {
+      for (let coneIndex = 0; coneIndex < 5; coneIndex++) {
+        const cone = new THREE.Mesh(coneGeometry, coneMaterial);
+        const position = placeAtTrack(track, progress + coneIndex * .001, side * (16.5 + coneIndex * .65), .4);
+        cone.position.copy(position);
+        scene.add(cone);
+        registerAsset(assets, cone, progress + coneIndex * .001);
+      }
+    }
+  }
+
+  const hayMaterial = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 1 });
+  for (let index = 0; index < 54; index++) {
+    const progress = safeProgress(index, 54);
+    const side = index % 2 ? 1 : -1;
+    const bale = new THREE.Mesh(new THREE.BoxGeometry(1.3, .9, .8), hayMaterial);
+    bale.position.copy(placeAtTrack(track, progress, side * 18, .45));
+    bale.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(bale);
+    registerAsset(assets, bale, progress, .9);
+  }
+}
+
+function createBuildingsAndBillboards(scene, track, assets, mapId = 1) {
+  const wallColors = [0xf0c46c, 0xe57d63, 0x6eb7ae, 0xd1a1d5, 0xe8e0c3];
+  const roofColors = [0x984f43, 0x3e6570, 0x5a6b45, 0x5d4b72];
+  const houseCount = mapId === 3 ? 48 : 24;
+  for (let index = 0; index < houseCount; index++) {
+    const progress = safeProgress(index, houseCount);
+    const side = index % 2 ? 1 : -1;
+    const position = placeAtTrack(track, progress, side * (28 + index % 4 * 4));
+    const house = new THREE.Group();
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 6), new THREE.MeshStandardMaterial({ color: wallColors[index % wallColors.length] }));
+    wall.position.y = 2;
+    house.add(wall);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.8, 3.2, 4), new THREE.MeshStandardMaterial({ color: roofColors[index % roofColors.length] }));
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 5.1;
+    house.add(roof);
+    for (const x of [-2.2, 2.2]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, .12), new THREE.MeshBasicMaterial({ color: 0x9fe3e8 }));
+      window.position.set(x, 2.5, 3.08);
+      house.add(window);
+    }
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(6.5, .35, 1.15), new THREE.MeshStandardMaterial({ color: index % 2 ? 0xffe7a7 : 0xff765e }));
+    awning.position.set(0, 1.65, 3.55);
+    house.add(awning);
+    house.position.copy(position);
+    house.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(house);
+    registerAsset(assets, house, progress, 6.2);
+  }
+
+  const billboardText = ['SWEATY', 'BOOST', 'DRIFT'];
+  for (let index = 0; index < 12; index++) {
+    const progress = safeProgress(index, 12);
+    const side = index % 2 ? 1 : -1;
+    const center = placeAtTrack(track, progress, side * 22, 4.2);
+    const board = new THREE.Group();
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.4, .25), new THREE.MeshStandardMaterial({ color: [0xe65a51, 0x2d8a70, 0xe8b43b][index % 3] }));
+    board.add(panel);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 160;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff4d5';
+    context.font = 'bold 92px system-ui';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(billboardText[index % billboardText.length], 256, 80);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 2.1), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+    sign.position.z = .14;
+    board.add(sign);
+    board.position.copy(center);
+    board.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(board);
+    registerAsset(assets, board, progress, 2.8);
+  }
+}
+
+function createPitArea(scene, track, assets) {
+  const progress = .975;
+  const colors = [0xe45646, 0x3c8795, 0xe1b449, 0x67778a];
+  for (let index = 0; index < 12; index++) {
+    const side = index % 2 ? 1 : -1;
+    const position = placeAtTrack(track, progress + Math.floor(index / 2) * .002, side * (20 + index % 4 * 2), .45);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, .9, .8), new THREE.MeshStandardMaterial({ color: colors[index % colors.length] }));
+    box.position.copy(position);
+    box.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(box);
+    registerAsset(assets, box, progress);
+  }
+}
+
+function createBeachFeatures(scene, track, assets) {
+  const waterSamples = 560;
+  const waterPositions = [];
+  const waterIndices = [];
+  for (let index = 0; index <= waterSamples; index++) {
+    const progress = index / waterSamples;
+    const center = track.point(progress);
+    const right = track.side(progress).negate();
+    for (const offset of [9, 129]) {
+      const vertex = center.clone().addScaledVector(right, offset);
+      waterPositions.push(vertex.x, .15, vertex.z);
+    }
+    if (index < waterSamples) {
+      const first = index * 2;
+      waterIndices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+    }
+  }
+  const waterGeometry = new THREE.BufferGeometry();
+  waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
+  waterGeometry.setIndex(waterIndices);
+  waterGeometry.computeVertexNormals();
+  const water = new THREE.Mesh(waterGeometry, new THREE.MeshStandardMaterial({
+    color: 0x25bfc9,
+    roughness: .27,
+    metalness: .08,
+    side: THREE.DoubleSide,
+  }));
+  water.position.y = 0;
+  scene.add(water);
+
+  const foamGeometry = new THREE.BufferGeometry();
+  const foamPositions = [];
+  const foamIndices = [];
+  for (let index = 0; index <= waterSamples; index++) {
+    const progress = index / waterSamples;
+    const center = track.point(progress);
+    const right = track.side(progress).negate();
+    for (const offset of [9, 11]) {
+      const vertex = center.clone().addScaledVector(right, offset);
+      foamPositions.push(vertex.x, .17, vertex.z);
+    }
+    if (index < waterSamples) {
+      const first = index * 2;
+      foamIndices.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+    }
+  }
+  foamGeometry.setAttribute('position', new THREE.Float32BufferAttribute(foamPositions, 3));
+  foamGeometry.setIndex(foamIndices);
+  foamGeometry.computeVertexNormals();
+  const foam = new THREE.Mesh(foamGeometry, new THREE.MeshBasicMaterial({
+    color: 0xeafff5,
+    transparent: true,
+    opacity: .86,
+    side: THREE.DoubleSide,
+  }));
+  scene.add(foam);
+  registerAsset(assets, track.point(.5).addScaledVector(track.side(.5).negate(), 69), .5);
+  const waves = [water, foam];
+
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x98643d });
+  const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x27965b });
+  for (let index = 0; index < 22; index++) {
+    const progress = safeProgress(index, 22);
+    const side = index % 2 ? 1 : -1;
+    const base = placeAtTrack(track, progress, side * (24 + index % 4 * 2), 3.2);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.2, .32, 6.4, 8), trunkMaterial);
+    trunk.position.copy(base);
+    scene.add(trunk);
+    const crown = new THREE.Group();
+    crown.position.copy(base).add(new THREE.Vector3(0, 3.2, 0));
+    for (let frond = 0; frond < 6; frond++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(.35, 3.2, 5), leafMaterial);
+      leaf.rotation.z = Math.PI / 2;
+      leaf.rotation.y = frond * Math.PI / 3;
+      leaf.position.y = -.5;
+      crown.add(leaf);
+    }
+    scene.add(crown);
+    registerAsset(assets, base, progress, 2.2);
+  }
+
+  const umbrellaColors = [0xff694f, 0xffe16a, 0x48d7cf, 0xf5f1e7];
+  for (let index = 0; index < 18; index++) {
+    const progress = safeProgress(index, 18);
+    const side = index % 2 ? 1 : -1;
+    const base = placeAtTrack(track, progress, side * 21, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 2.1, 8), trunkMaterial);
+    pole.position.copy(base).add(new THREE.Vector3(0, 1.05, 0));
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.7, .65, 8), new THREE.MeshStandardMaterial({ color: umbrellaColors[index % umbrellaColors.length] }));
+    canopy.position.copy(base).add(new THREE.Vector3(0, 2.2, 0));
+    scene.add(pole, canopy);
+    registerAsset(assets, canopy, progress, 1.7);
+  }
+
+  const towerProgress = .22;
+  const tower = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xe35e49 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffefcf });
+  for (const x of [-2, 2]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(.25, 4.2, .25), white);
+    leg.position.set(x, 2.1, 0); tower.add(leg);
+  }
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5, .35, 2.6), red); deck.position.y = 3.2; tower.add(deck);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.5, 4), red); roof.position.y = 5.2; roof.rotation.y = Math.PI / 4; tower.add(roof);
+  tower.position.copy(placeAtTrack(track, towerProgress, -27));
+  scene.add(tower);
+  registerAsset(assets, tower, towerProgress, 3.2);
+
+  const boatMaterial = new THREE.MeshStandardMaterial({ color: 0xf7f0d6 });
+  for (let index = 0; index < 4; index++) {
+    const progress = .12 + index * .19;
+    const boat = new THREE.Mesh(new THREE.CapsuleGeometry(1.1, 4.2, 4, 8), boatMaterial);
+    boat.position.copy(placeAtTrack(track, progress, -35, .35));
+    boat.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z) + Math.PI / 2;
+    scene.add(boat);
+    registerAsset(assets, boat, progress, 3.3);
+  }
+  const hutColors = [0xff6a55, 0x4bb9ad, 0xffd262];
+  for (let index = 0; index < 9; index++) {
+    const progress = safeProgress(index, 9);
+    const hut = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(5, 3.5, 4), new THREE.MeshStandardMaterial({ color: hutColors[index % hutColors.length] }));
+    body.position.y = 1.75; hut.add(body);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4, 2.4, 4), new THREE.MeshStandardMaterial({ color: 0x8e493b }));
+    roof.position.y = 4.5; roof.rotation.y = Math.PI / 4; hut.add(roof);
+    hut.position.copy(placeAtTrack(track, progress, -24));
+    hut.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(hut); registerAsset(assets, hut, progress, 3.5);
+  }
+  return waves;
+}
+
+function createMountainFeatures(scene, track, assets) {
+  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x666b6c, roughness: 1 });
+  const snowMaterial = new THREE.MeshStandardMaterial({ color: 0xdce7ea, roughness: .9 });
+  for (let index = 0; index < 28; index++) {
+    const progress = index / 28;
+    const tangent = track.tangent(progress);
+    const heading = Math.atan2(tangent.x, tangent.z);
+    for (const side of [-1, 1]) {
+      const position = placeAtTrack(track, progress, side * (31 + index % 3 * 1.8), 7);
+      const cliff = new THREE.Mesh(new THREE.BoxGeometry(17, 18 + index % 4 * 3, 24), rockMaterial);
+      cliff.position.copy(position); cliff.rotation.y = heading; scene.add(cliff);
+      registerAsset(assets, cliff, progress, 9);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(13, 32 + index % 5 * 5, 7), rockMaterial);
+      peak.position.copy(position).add(new THREE.Vector3(0, 20, 0)); scene.add(peak);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(5, 10, 7), snowMaterial);
+      cap.position.copy(position).add(new THREE.Vector3(0, 38 + index % 5 * 2, 0)); scene.add(cap);
+    }
+  }
+  const signMaterial = new THREE.MeshStandardMaterial({ color: 0x795039 });
+  for (const progress of [.12, .31, .57, .8]) {
+    const sign = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 3, 8), signMaterial); post.position.y = 1.5; sign.add(post);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1, .2), new THREE.MeshStandardMaterial({ color: 0xc39a60 })); board.position.y = 2.7; sign.add(board);
+    sign.position.copy(placeAtTrack(track, progress, -24)); scene.add(sign); registerAsset(assets, sign, progress, 2);
+  }
+}
+
+function createCityFeatures(scene, track, assets) {
+  const colors = [0x487c91, 0xd27a5c, 0x80699a, 0x5f968a, 0xd2a14d];
+  for (let index = 0; index < 54; index++) {
+    const progress = safeProgress(index, 54);
+    const side = index % 2 ? 1 : -1;
+    const width = 9 + index % 4 * 2;
+    const height = 22 + index % 6 * 5;
+    const building = new THREE.Group();
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, 10), new THREE.MeshStandardMaterial({ color: colors[index % colors.length] }));
+    tower.position.y = height / 2; building.add(tower);
+    const windowMaterial = new THREE.MeshBasicMaterial({ color: index % 3 ? 0xffdf83 : 0x9ee9ed });
+    for (let row = 0; row < Math.floor(height / 4); row++) for (const x of [-width * .27, 0, width * .27]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, .08), windowMaterial);
+      window.position.set(x, 3 + row * 4, 5.05); building.add(window);
+    }
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(width + 1, .5, 2), new THREE.MeshStandardMaterial({ color: [0xff6657, 0xffd456, 0x46c8c0][index % 3] }));
+    awning.position.set(0, 4, 5.7); building.add(awning);
+    building.position.copy(placeAtTrack(track, progress, side * (27 + index % 3 * 3)));
+    building.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
+    scene.add(building); registerAsset(assets, building, progress, width * .65);
+  }
+}
+
+export function createEnvironment(scene, track, mapId = 1) {
+  const registeredAssets = [];
+  const wavingArms = [];
+  const sky = createSky(scene, track, mapId);
+  let beachWaves = [];
+  if (mapId === 1) {
+    createTreeInstances(scene, track, registeredAssets);
+    createInstancedGroundDetails(scene, track, registeredAssets);
+    createBuildingsAndBillboards(scene, track, registeredAssets);
+    createStripedTents(scene, track, registeredAssets);
+    createGrandstand(scene, track, registeredAssets, wavingArms);
+    for (const [index, progress] of [.18, .38, .62, .82].entries()) createGrandstand(scene, track, registeredAssets, wavingArms, progress, index % 2 ? 30 : -30);
+    createCornerSpectators(scene, track, registeredAssets, wavingArms);
+    createLampsAndContainers(scene, track, registeredAssets);
+    createPitArea(scene, track, registeredAssets);
+  } else if (mapId === 2) {
+    createTreeInstances(scene, track, registeredAssets, mapId);
+    createMountainFeatures(scene, track, registeredAssets);
+  } else if (mapId === 3) {
+    createCityFeatures(scene, track, registeredAssets);
+    createLampsAndContainers(scene, track, registeredAssets);
+  } else if (mapId === 4) {
+    beachWaves = createBeachFeatures(scene, track, registeredAssets);
+  }
+
+  const clearances = registeredAssets.map(asset => horizontalTrackDistance(track, asset.position) - asset.radius);
+  const minimumLateralDistance = Math.min(...clearances);
+  console.assert(minimumLateralDistance >= 16, `Environment asset is too close to road centerline: ${minimumLateralDistance.toFixed(2)} m`);
+  for (const asset of registeredAssets) {
+    const inStartSightline = asset.progress >= START_SIGHTLINE_START || asset.progress <= START_SIGHTLINE_END;
+    if (inStartSightline) {
+      const distance = horizontalTrackDistance(track, asset.position) - asset.radius;
+      console.assert(distance >= 16, `Asset blocks the start sightline at ${asset.progress.toFixed(3)}`);
+    }
+  }
+  return {
+    minimumLateralDistance,
+    minimumHillClearance: sky.minimumHillClearance,
+    assetCount: registeredAssets.length,
+    wavingArms,
+    driftingClouds: sky.driftingClouds,
+    beachWaves,
+  };
+}
+
+export function animateEnvironment(environment, time) {
+  for (const { arm, phase } of environment.wavingArms) arm.rotation.z = -.8 + Math.sin(time * 4 + phase) * .45;
+  for (const [index, cloud] of environment.driftingClouds.entries()) cloud.position.x += .003 + (index % 3) * .001;
+  for (const [index, wave] of environment.beachWaves.entries()) wave.position.y = (index === 0 ? .15 : .17) + Math.sin(time * 2 + index * .7) * .12;
+}

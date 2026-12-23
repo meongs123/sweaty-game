@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Sweaty Game · Stage 1</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #world { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #df987b; font-family: system-ui, sans-serif; }
+    canvas { display: block; }
+    #readout { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 14px; border-radius: 9px; background: #13243acc; color: #fff4d0; font-size: 25px; font-weight: 900; white-space: nowrap; }
+    .hud { position: fixed; z-index: 4; color: white; font-weight: 850; text-shadow: 0 2px 4px #101522; pointer-events: none; }
+    #hudItem { left: 18px; top: 18px; padding: 12px 16px; border-radius: 12px; background: #13243acc; font-size: 18px; pointer-events: auto; cursor: pointer; }
+    #hudMap { right: 18px; top: 18px; width: 150px; height: 110px; border: 2px solid #fff9; border-radius: 12px; background: #13243acc; }
+    #hudTop { left: 50%; top: 20px; transform: translateX(-50%); font-size: 20px; }
+    #hudRace { left: 18px; bottom: 18px; padding: 12px 16px; border-radius: 12px; background: #13243ccc; font-size: 21px; line-height: 1.4; }
+    #hudPosition { right: 20px; bottom: 18px; font-size: clamp(42px, 7vw, 76px); }
+    #hudCount { left: 50%; top: 40%; transform: translate(-50%, -50%); font-size: clamp(58px, 12vw, 130px); }
+    #titleScreen { position: fixed; inset: 0; z-index: 8; display: grid; place-content: center; gap: 18px; padding: 24px; background: #102238d9; color: #fff4d0; text-align: center; }
+    #titleScreen h1 { margin: 0; font-size: clamp(42px, 8vw, 82px); letter-spacing: .06em; }
+    #mapCards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .mapCard { width: 220px; padding: 12px; border: 3px solid #ffffff66; border-radius: 14px; background: #203951; color: white; cursor: pointer; text-align: left; }
+    .mapCard.selected { border-color: #ffda55; transform: translateY(-4px); }
+    .mapCard canvas { width: 100%; height: 90px; border-radius: 8px; background: #bed1db; }
+    .mapCard strong { display: block; font-size: 20px; }
+    #titlePrompt { margin: 0; font-size: 20px; font-weight: 800; }
+  </style>
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+  <div id="world"></div>
+  <div id="readout">WASD / ARROWS · UP ACCELERATE · DOWN BRAKE / REVERSE</div>
+  <div id="hudItem" class="hud">ITEM<br>—</div><canvas id="hudMap" class="hud" width="300" height="220"></canvas>
+  <div id="hudTop" class="hud">NEXT: START · THEN: HAIRPIN</div><div id="hudRace" class="hud">LAP 1 / 3<br>0 km/h · 00:00</div>
+  <div id="hudPosition" class="hud">8TH</div><div id="hudCount" class="hud"></div>
+  <section id="titleScreen"><h1>SWEATY GAME</h1><div id="mapCards"></div><p id="titlePrompt">CLICK A TRACK OR PRESS 1–4 TO START · ENTER STARTS HIGHLIGHTED</p></section>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
