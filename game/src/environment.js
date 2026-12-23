@@ -6,6 +6,42 @@ import * as THREE from 'three';
 const TREE_COUNT_PER_SIDE = 96;
 const START_SIGHTLINE_START = .94;
 const START_SIGHTLINE_END = .06;
+const SURFACE_TEXTURES = new Map();
+
+function surfaceTexture(kind) {
+  if (SURFACE_TEXTURES.has(kind)) return SURFACE_TEXTURES.get(kind);
+  const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+  const context = canvas.getContext('2d');
+  const palette = kind === 'bark' ? ['#573b2c', '#966442'] : kind === 'rock' ? ['#4b4c50', '#8a8983'] : ['#225f38', '#66a04d'];
+  const gradient = context.createLinearGradient(0, 0, 128, 128);
+  gradient.addColorStop(0, palette[0]); gradient.addColorStop(1, palette[1]);
+  context.fillStyle = gradient; context.fillRect(0, 0, 128, 128);
+  if (kind === 'bark') {
+    context.strokeStyle = '#281d19'; context.lineWidth = 3;
+    for (let x = 8; x < 128; x += 17) { context.beginPath(); context.moveTo(x, 0); context.lineTo(x + (x % 2 ? 5 : -3), 128); context.stroke(); }
+  } else if (kind === 'rock') {
+    context.strokeStyle = '#c2bba9'; context.lineWidth = 2;
+    for (let y = 12; y < 128; y += 24) { context.beginPath(); context.moveTo(0, y); context.lineTo(128, y + Math.sin(y) * 5); context.stroke(); }
+  } else {
+    for (let leaf = 0; leaf < 90; leaf++) {
+      context.fillStyle = leaf % 2 ? 'rgba(144,190,83,.55)' : 'rgba(8,57,43,.5)';
+      context.beginPath(); context.ellipse(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 4, 5 + Math.random() * 7, Math.random() * Math.PI, 0, Math.PI * 2); context.fill();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2); texture.anisotropy = 8;
+  SURFACE_TEXTURES.set(kind, texture);
+  return texture;
+}
+
+function bumpClone(texture) {
+  const bump = texture.clone();
+  bump.colorSpace = THREE.NoColorSpace;
+  bump.needsUpdate = true;
+  return bump;
+}
 
 function safeProgress(index, count) {
   return .07 + (index / Math.max(1, count - 1)) * .86;
@@ -119,7 +155,8 @@ function createSky(scene, track, mapId = 1) {
     driftingClouds.push(cloud);
   }
 
-  const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x424750 : mapId === 4 ? 0x826c66 : 0x485069, roughness: 1 });
+  const rockTexture = surfaceTexture('rock');
+  const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x8b8d8a : mapId === 4 ? 0x826c66 : 0x647084, map: rockTexture, bumpMap: bumpClone(rockTexture), bumpScale: .18, roughness: 1 });
   const hillGeometry = new THREE.SphereGeometry(1, 18, 12);
   const hillVertices = hillGeometry.attributes.position;
   for (let vertex = 0; vertex < hillVertices.count; vertex++) {
@@ -180,15 +217,17 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
   }
   canopyPositions.needsUpdate = true;
   canopyGeometry.computeVertexNormals();
-  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x80583c, roughness: 1 });
+  const barkTexture = surfaceTexture('bark');
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTexture, bumpMap: bumpClone(barkTexture), bumpScale: .12, roughness: 1 });
   const branchMaterial = new THREE.MeshStandardMaterial({ color: 0x69452f, roughness: 1 });
   const canopyColors = mapId === 2 ? [0x234e50, 0x2b6260, 0x39736d] : [0x298350, 0x368f4d, 0x4b9a4c];
+  const foliageTexture = surfaceTexture('foliage');
   const totalTrees = TREE_COUNT_PER_SIDE * 2;
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, totalTrees);
   const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(.08, .15, 1.15, 6), branchMaterial, totalTrees * 2);
   const canopies = canopyColors.map(color => new THREE.InstancedMesh(
     canopyGeometry,
-    new THREE.MeshStandardMaterial({ color, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color, map: foliageTexture, bumpMap: bumpClone(foliageTexture), bumpScale: .08, roughness: 1 }),
     totalTrees,
   ));
 
@@ -230,7 +269,7 @@ function createStripedTents(scene, track, assets) {
   for (let stripe = 0; stripe < 8; stripe += 2) context.fillRect(stripe * 16, 0, 16, 128);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const tentMaterial = new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide });
+  const tentMaterial = new THREE.MeshStandardMaterial({ map: texture, bumpMap: bumpClone(texture), bumpScale: .035, side: THREE.DoubleSide, roughness: .75 });
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x39495b });
   const flagMaterial = new THREE.MeshStandardMaterial({ color: 0xffcf45, side: THREE.DoubleSide });
   const flagShape = new THREE.Shape();
@@ -673,7 +712,16 @@ function createBeachFeatures(scene, track, assets) {
 }
 
 function createMountainFeatures(scene, track, assets) {
-  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x666b6c, roughness: 1 });
+  const rockTexture = surfaceTexture('rock');
+  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0xaaa9a3, map: rockTexture, bumpMap: bumpClone(rockTexture), bumpScale: .24, roughness: 1 });
+  const cliffGeometry = new THREE.DodecahedronGeometry(1, 1);
+  const cliffVertices = cliffGeometry.attributes.position;
+  for (let vertex = 0; vertex < cliffVertices.count; vertex++) {
+    const x = cliffVertices.getX(vertex), y = cliffVertices.getY(vertex), z = cliffVertices.getZ(vertex);
+    const rough = 1 + Math.sin(x * 17 + z * 9) * .08 + Math.cos(y * 14) * .05;
+    cliffVertices.setXYZ(vertex, x * rough, y * rough, z * rough);
+  }
+  cliffVertices.needsUpdate = true; cliffGeometry.computeVertexNormals();
   const snowMaterial = new THREE.MeshStandardMaterial({ color: 0xdce7ea, roughness: .9 });
   for (let index = 0; index < 28; index++) {
     const progress = index / 28;
@@ -681,7 +729,8 @@ function createMountainFeatures(scene, track, assets) {
     const heading = Math.atan2(tangent.x, tangent.z);
     for (const side of [-1, 1]) {
       const position = placeAtTrack(track, progress, side * (31 + index % 3 * 1.8), 7);
-      const cliff = new THREE.Mesh(new THREE.BoxGeometry(17, 18 + index % 4 * 3, 24), rockMaterial);
+      const cliff = new THREE.Mesh(cliffGeometry, rockMaterial);
+      cliff.scale.set(8.5, 9 + index % 4 * 1.5, 12);
       cliff.position.copy(position); cliff.rotation.y = heading; scene.add(cliff);
       registerAsset(assets, cliff, progress, 9);
       const peak = new THREE.Mesh(new THREE.ConeGeometry(13, 32 + index % 5 * 5, 7), rockMaterial);
@@ -719,13 +768,14 @@ function createCityFacadeTexture() {
 function createCityFeatures(scene, track, assets) {
   const colors = [0x487c91, 0xd27a5c, 0x80699a, 0x5f968a, 0xd2a14d];
   const facade = createCityFacadeTexture();
+  const facadeBump = bumpClone(facade);
   for (let index = 0; index < 54; index++) {
     const progress = safeProgress(index, 54);
     const side = index % 2 ? 1 : -1;
     const width = 9 + index % 4 * 2;
     const height = 22 + index % 6 * 5;
     const building = new THREE.Group();
-    const towerMaterial = new THREE.MeshStandardMaterial({ map: facade, color: colors[index % colors.length], emissive: 0x182139, emissiveMap: facade, emissiveIntensity: .32, roughness: .62 });
+    const towerMaterial = new THREE.MeshStandardMaterial({ map: facade, bumpMap: facadeBump, bumpScale: .035, color: colors[index % colors.length], emissive: 0x182139, emissiveMap: facade, emissiveIntensity: .32, roughness: .62 });
     const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, 10), towerMaterial);
     tower.position.y = height / 2; building.add(tower);
     const setback = new THREE.Mesh(new THREE.BoxGeometry(width * .72, 2.2, 8), towerMaterial);

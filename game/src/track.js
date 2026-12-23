@@ -86,6 +86,29 @@ function createGroundTexture(theme) {
   return texture;
 }
 
+function createAsphaltTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 256;
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 256, 256);
+  gradient.addColorStop(0, '#252832'); gradient.addColorStop(.5, '#343641'); gradient.addColorStop(1, '#1c2029');
+  context.fillStyle = gradient; context.fillRect(0, 0, 256, 256);
+  for (let index = 0; index < 900; index++) {
+    context.fillStyle = index % 3 ? 'rgba(160,170,184,.08)' : 'rgba(8,12,20,.14)';
+    context.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  context.strokeStyle = 'rgba(8,10,16,.28)'; context.lineWidth = 1;
+  for (let index = 0; index < 14; index++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
+    context.beginPath(); context.moveTo(x, y); context.lineTo(x + (Math.random() - .5) * 24, y + 8 + Math.random() * 20); context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 80);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 export function createTrack(scene, mapId = 1) {
   const map = MAPS[mapId] || MAPS[1];
   const points = map.waypoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -96,6 +119,7 @@ export function createTrack(scene, mapId = 1) {
     `Track sections are too close: ${minimumClearance.toFixed(2)} m`,
   );
   const positions = [];
+  const roadUvs = [];
   const indices = [];
 
   for (let index = 0; index <= SAMPLES; index++) {
@@ -106,6 +130,7 @@ export function createTrack(scene, mapId = 1) {
       center.x - side.x * ROAD_HALF_WIDTH, .08, center.z - side.z * ROAD_HALF_WIDTH,
       center.x + side.x * ROAD_HALF_WIDTH, .08, center.z + side.z * ROAD_HALF_WIDTH,
     );
+    roadUvs.push(0, progress, 1, progress);
     if (index < SAMPLES) {
       const first = index * 2;
       indices.push(first, first + 2, first + 1, first + 1, first + 2, first + 3);
@@ -114,9 +139,12 @@ export function createTrack(scene, mapId = 1) {
 
   const roadGeometry = new THREE.BufferGeometry();
   roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  roadGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
   roadGeometry.setIndex(indices);
   roadGeometry.computeVertexNormals();
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x20232f, roughness: .2, metalness: .34, side: THREE.DoubleSide, emissive: 0x120b19, emissiveIntensity: .16 });
+  const asphaltTexture = createAsphaltTexture();
+  const asphaltBump = asphaltTexture.clone(); asphaltBump.colorSpace = THREE.NoColorSpace; asphaltBump.needsUpdate = true;
+  const asphalt = new THREE.MeshStandardMaterial({ map: asphaltTexture, bumpMap: asphaltBump, bumpScale: .035, color: 0xc2c8d6, roughness: .22, metalness: .32, side: THREE.DoubleSide, emissive: 0x120b19, emissiveIntensity: .13 });
   const roadMesh = new THREE.Mesh(roadGeometry, asphalt);
   roadMesh.receiveShadow = true;
   scene.add(roadMesh);
@@ -146,7 +174,7 @@ export function createTrack(scene, mapId = 1) {
 
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 900),
-    new THREE.MeshStandardMaterial({ color: map.ground, map: createGroundTexture(map.theme), roughness: .94 }),
+    (() => { const groundTexture = createGroundTexture(map.theme); const bump = groundTexture.clone(); bump.colorSpace = THREE.NoColorSpace; bump.needsUpdate = true; return new THREE.MeshStandardMaterial({ color: map.ground, map: groundTexture, bumpMap: bump, bumpScale: .055, roughness: .94 }); })(),
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -.25;
