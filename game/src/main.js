@@ -28,6 +28,9 @@ let characterSelectActive = (query.has('map') || characterPreview) && !query.has
 let selectedCharacter = characterById(query.get('character'));
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.querySelector('#world').appendChild(renderer.domElement);
@@ -39,6 +42,12 @@ const sunlight = new THREE.DirectionalLight(0xff9a6e, 3.1);
 sunlight.position.set(-80, 38, -90);
 sunlight.castShadow = false;
 scene.add(sunlight);
+const rimLight = new THREE.DirectionalLight(0x62dfff, 2.1);
+rimLight.position.set(55, 26, 45);
+scene.add(rimLight);
+const magentaFill = new THREE.PointLight(0xff4ebf, 75, 95, 2);
+magentaFill.position.set(-38, 18, -22);
+scene.add(magentaFill);
 
 const track = createTrack(scene, selectedMap);
 const environment = createEnvironment(scene, track, selectedMap);

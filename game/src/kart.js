@@ -15,8 +15,93 @@ const RIVET_GEOMETRY = new THREE.SphereGeometry(.025, 6, 5);
 const DIAL_GEOMETRY = new THREE.CylinderGeometry(.055, .055, .025, 12);
 const SUSPENSION_GEOMETRY = new THREE.CylinderGeometry(.025, .025, .42, 6);
 const HEADLIGHT_GEOMETRY = new THREE.SphereGeometry(.075, 10, 8);
+const BODY_RINGS = [
+  { z: -1.08, width: .28, top: .48, bottom: .25 },
+  { z: -.82, width: .43, top: .57, bottom: .19 },
+  { z: -.42, width: .61, top: .62, bottom: .16 },
+  { z: .15, width: .68, top: .6, bottom: .16 },
+  { z: .66, width: .58, top: .54, bottom: .19 },
+  { z: 1.02, width: .4, top: .47, bottom: .24 },
+];
 
-export function addToonOutline(root, thickness = .055) {
+function createSculptedBodyGeometry() {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  for (let ring = 0; ring < BODY_RINGS.length; ring++) {
+    const section = BODY_RINGS[ring];
+    const points = [
+      [-section.width * .8, section.bottom],
+      [-section.width * .76, section.top],
+      [section.width * .76, section.top],
+      [section.width * .8, section.bottom],
+    ];
+    points.forEach(([x, y], edge) => {
+      positions.push(x, y, section.z);
+      uvs.push(edge / 3, ring / (BODY_RINGS.length - 1));
+    });
+    if (ring < BODY_RINGS.length - 1) {
+      const start = ring * 4;
+      for (let edge = 0; edge < 4; edge++) {
+        const next = (edge + 1) % 4;
+        indices.push(start + edge, start + next, start + 4 + edge, start + next, start + 4 + next, start + 4 + edge);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createPaintTexture(character) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const context = canvas.getContext('2d');
+  context.fillStyle = `#${(character.body ?? 0xf34d3d).toString(16).padStart(6, '0')}`;
+  context.fillRect(0, 0, 256, 256);
+  context.fillStyle = character.id === 'velocity-vex' ? '#ffe45c' : character.id === 'shadow-lynx' ? '#a663e6' : '#f3eee8';
+  context.fillRect(20, 0, 18, 256);
+  context.fillRect(218, 0, 18, 256);
+  context.globalAlpha = .28;
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 14, 256, 5);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function createCarbonTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64;
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#171923'; context.fillRect(0, 0, 64, 64);
+  for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) {
+    context.fillStyle = (x + y) % 16 ? '#242835' : '#303442';
+    context.fillRect(x, y, 4, 4);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  return texture;
+}
+
+function createSuitTexture(character) {
+  const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+  const context = canvas.getContext('2d');
+  context.fillStyle = `#${(character.suit ?? 0x27d7c5).toString(16).padStart(6, '0')}`;
+  context.fillRect(0, 0, 128, 128);
+  context.strokeStyle = '#ffffff55'; context.lineWidth = 3;
+  context.beginPath(); context.moveTo(12, 14); context.lineTo(30, 114); context.moveTo(116, 14); context.lineTo(98, 114); context.stroke();
+  context.fillStyle = '#10151d'; context.fillRect(0, 104, 128, 9);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+export function addToonOutline(root, thickness = .035) {
   const sourceMeshes = [];
   root.traverse(object => {
     if (object.isMesh && !object.userData.noOutline) sourceMeshes.push(object);
@@ -36,12 +121,19 @@ export function addToonOutline(root, thickness = .055) {
 // front tires Ø0.45 m; chibi helmet diameter about 0.62 m.
 export function createKart(character = {}) {
   const root = new THREE.Group();
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: character.body ?? 0xf34d3d, roughness: .2, metalness: .24 });
+  const bodyMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: createPaintTexture(character),
+    roughness: .2,
+    metalness: .24,
+    clearcoat: 1,
+    clearcoatRoughness: .12,
+  });
   const darkMaterial = character.id === 'night-knight'
     ? new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: .85 })
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
-  const suitMaterial = new THREE.MeshStandardMaterial({ color: character.suit ?? 0x27d7c5 });
-  const helmetMaterial = new THREE.MeshStandardMaterial({ color: character.helmet ?? 0xffd948, roughness: .35 });
+  const suitMaterial = new THREE.MeshPhysicalMaterial({ map: createSuitTexture(character), roughness: .3, clearcoat: .45 });
+  const helmetMaterial = new THREE.MeshPhysicalMaterial({ color: character.helmet ?? 0xffd948, roughness: .16, metalness: .12, clearcoat: 1, clearcoatRoughness: .08 });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: character.skin ?? 0xf2b889, roughness: .72 });
   const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2d1 });
   const shadow = new THREE.Mesh(
@@ -73,14 +165,21 @@ export function createKart(character = {}) {
     return mesh;
   }
 
-  const chassis = add(new THREE.SphereGeometry(1, 18, 12), bodyMaterial, 0, .38, 0);
-  chassis.scale.set(.68, .22, 1.02);
-  const nose = add(new THREE.ConeGeometry(.46, .65, 14), bodyMaterial, 0, .39, -.78);
-  nose.rotation.x = -Math.PI / 2;
-  nose.scale.z = .82;
+  add(createSculptedBodyGeometry(), bodyMaterial, 0, 0, 0);
+  const plateCanvas = document.createElement('canvas');
+  plateCanvas.width = 128; plateCanvas.height = 48;
+  const plateContext = plateCanvas.getContext('2d');
+  plateContext.fillStyle = '#10151d'; plateContext.fillRect(0, 0, 128, 48);
+  plateContext.fillStyle = '#f7e9c7'; plateContext.font = 'bold 34px system-ui'; plateContext.textAlign = 'center'; plateContext.textBaseline = 'middle';
+  const kartNumber = character.number ?? ({ 'captain-comet': 1, 'night-knight': 2, 'velocity-vex': 3, 'amazon-astra': 4, 'tide-king': 5, 'emerald-beacon': 6, 'steel-titan': 7, 'shadow-lynx': 8 }[character.id] || 1);
+  plateContext.fillText(String(kartNumber).padStart(2, '0'), 64, 25);
+  const plateTexture = new THREE.CanvasTexture(plateCanvas);
+  plateTexture.colorSpace = THREE.SRGBColorSpace;
+  const numberPlate = add(new THREE.PlaneGeometry(.34, .13), new THREE.MeshBasicMaterial({ map: plateTexture }), 0, .47, -1.09);
+  numberPlate.userData.noOutline = true;
 
   for (const side of [-1, 1]) {
-    const sidePod = add(new THREE.SphereGeometry(1, 14, 10), bodyMaterial, side * .53, .34, -.06);
+    const sidePod = add(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshPhysicalMaterial({ map: createCarbonTexture(), color: character.body, roughness: .34, metalness: .35, clearcoat: .7 }), side * .53, .34, -.06);
     sidePod.scale.set(.16, .2, .76);
     const exhaust = add(new THREE.CylinderGeometry(.055, .055, .22, 10), darkMaterial, side * .32, .25, .92);
     exhaust.rotation.x = Math.PI / 2;
@@ -91,6 +190,8 @@ export function createKart(character = {}) {
     suspension.rotation.x = Math.PI / 2.8;
     root.add(suspension);
   }
+  const diffuser = add(new THREE.BoxGeometry(.72, .11, .25), darkMaterial, 0, .18, .93);
+  for (let fin = 0; fin < 4; fin++) add(new THREE.BoxGeometry(.035, .12, .25), METAL_MATERIAL, (fin - 1.5) * .16, .16, .94);
 
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
   const torso = add(new THREE.CapsuleGeometry(.19, .46, 5, 10), suitMaterial, 0, .82, -.12);
@@ -335,6 +436,8 @@ export function createKart(character = {}) {
     for (const spec of tireSpecs) {
       const tire = add(new THREE.CylinderGeometry(spec.radius, spec.radius, .18, 16), darkMaterial, side * .56, spec.radius, spec.z);
       tire.rotation.z = Math.PI / 2;
+      const fender = add(new THREE.TorusGeometry(spec.radius * 1.12, .045, 6, 18, Math.PI), bodyMaterial, side * .56, spec.radius, spec.z);
+      fender.rotation.y = Math.PI / 2;
       const hubMaterial = character.id === 'tide-king' ? new THREE.MeshStandardMaterial({ color: 0xf0cf69, metalness: .5 }) : trimMaterial;
       const hub = add(new THREE.CylinderGeometry(spec.radius * .42, spec.radius * .42, .2, 12), hubMaterial, side * .56, spec.radius, spec.z);
       hub.rotation.z = Math.PI / 2;
