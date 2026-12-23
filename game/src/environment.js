@@ -594,6 +594,9 @@ function createBeachFeatures(scene, track, assets) {
   // track.side() is the driving-left edge; the sea starts just outside the rail
   // and extends 131 m into the left infield for a clear start-line sightline.
   const waterEdgeOffsets = [9, 140];
+  const startTangent = track.tangent(0);
+  const startScreenRight = new THREE.Vector3(-startTangent.z, 0, startTangent.x).normalize();
+  console.assert(track.side(0).dot(startScreenRight) < -.99, 'Beach water offset must project to driving-left');
   const waterPositions = [];
   const waterIndices = [];
   for (let index = 0; index <= waterSamples; index++) {
@@ -603,7 +606,7 @@ function createBeachFeatures(scene, track, assets) {
     const left = track.side(progress);
     for (const offset of waterEdgeOffsets) {
       const vertex = center.clone().addScaledVector(left, offset);
-      waterPositions.push(vertex.x, .15, vertex.z);
+      waterPositions.push(vertex.x, .25, vertex.z);
     }
     if (index < waterSamples) {
       const first = index * 2;
@@ -625,6 +628,7 @@ function createBeachFeatures(scene, track, assets) {
     uniforms: waterUniforms,
     vertexShader: `
       uniform float uTime;
+      uniform vec3 uSunDirection;
       varying vec2 vWaterXZ;
       varying float vWave;
       varying vec3 vWaterViewPosition;
@@ -684,6 +688,16 @@ function createBeachFeatures(scene, track, assets) {
   }));
   water.userData.waterUniforms = waterUniforms;
   water.position.y = 0;
+  const waterFallback = new THREE.Mesh(waterGeometry, new THREE.MeshBasicMaterial({
+    color: 0x16b9c8,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: .78,
+    depthWrite: false,
+  }));
+  waterFallback.position.y = .21;
+  waterFallback.renderOrder = 0;
+  scene.add(waterFallback);
   scene.add(water);
 
   const foamGeometry = new THREE.BufferGeometry();
@@ -695,7 +709,7 @@ function createBeachFeatures(scene, track, assets) {
     const left = track.side(progress);
     for (const offset of [9, 11]) {
       const vertex = center.clone().addScaledVector(left, offset);
-      foamPositions.push(vertex.x, .17, vertex.z);
+      foamPositions.push(vertex.x, .27, vertex.z);
     }
     if (index < waterSamples) {
       const first = index * 2;
