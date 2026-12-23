@@ -1,5 +1,27 @@
 import * as THREE from 'three';
 
+const OUTLINE_MATERIAL = new THREE.MeshBasicMaterial({
+  color: 0x10131a,
+  side: THREE.BackSide,
+  depthWrite: false,
+});
+
+export function addToonOutline(root, thickness = .055) {
+  const sourceMeshes = [];
+  root.traverse(object => {
+    if (object.isMesh && !object.userData.noOutline) sourceMeshes.push(object);
+  });
+  for (const source of sourceMeshes) {
+    const outline = new THREE.Mesh(source.geometry, OUTLINE_MATERIAL);
+    outline.position.copy(source.position);
+    outline.quaternion.copy(source.quaternion);
+    outline.scale.copy(source.scale).multiplyScalar(1 + thickness);
+    outline.renderOrder = source.renderOrder - 1;
+    outline.userData.isToonOutline = true;
+    source.parent.add(outline);
+  }
+}
+
 // Meter scale audit: chassis 2.2 m long × 1.4 m wide; rear tires Ø0.55 m,
 // front tires Ø0.45 m; driver head Ø0.28 m with a Ø0.36 m helmet.
 export function createKart(character = {}) {
@@ -18,11 +40,23 @@ export function createKart(character = {}) {
   shadow.position.y = .04;
   shadow.scale.set(.72, 1.08, 1);
   shadow.renderOrder = 1;
+  shadow.userData.noOutline = true;
   root.add(shadow);
 
   function add(geometry, material, x, y, z) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
+    root.add(mesh);
+    return mesh;
+  }
+
+  function limb(start, end, radius, material) {
+    const from = new THREE.Vector3(...start);
+    const to = new THREE.Vector3(...end);
+    const direction = new THREE.Vector3().subVectors(to, from);
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(.05, direction.length() - radius * 2), 5, 8), material);
+    mesh.position.copy(from).add(to).multiplyScalar(.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     root.add(mesh);
     return mesh;
   }
@@ -36,8 +70,6 @@ export function createKart(character = {}) {
   for (const side of [-1, 1]) {
     const sidePod = add(new THREE.SphereGeometry(1, 14, 10), bodyMaterial, side * .53, .34, -.06);
     sidePod.scale.set(.16, .2, .76);
-    const arm = add(new THREE.CapsuleGeometry(.105, .4, 5, 8), suitMaterial, side * .3, .83, -.08);
-    arm.rotation.z = side * -.52;
     const exhaust = add(new THREE.CylinderGeometry(.055, .055, .22, 10), darkMaterial, side * .32, .25, .92);
     exhaust.rotation.x = Math.PI / 2;
   }
@@ -45,9 +77,46 @@ export function createKart(character = {}) {
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
   const torso = add(new THREE.CapsuleGeometry(.19, .46, 5, 10), suitMaterial, 0, .82, -.12);
   torso.rotation.x = -.12;
-  add(new THREE.SphereGeometry(.14, 14, 10), faceMaterial, 0, 1.27, -.11);
-  add(new THREE.SphereGeometry(.18, 16, 12), helmetMaterial, 0, 1.37, -.1);
-  add(new THREE.BoxGeometry(.09, .34, .3), trimMaterial, 0, 1.37, -.1);
+  for (const side of [-1, 1]) {
+    const shoulder = add(new THREE.SphereGeometry(.16, 12, 8), trimMaterial, side * .24, 1.02, -.08);
+    shoulder.scale.set(1, .8, 1.1);
+    limb([side * .25, 1.0, -.08], [side * .4, .78, -.26], .09, suitMaterial);
+    limb([side * .4, .78, -.26], [side * .39, .66, -.52], .085, suitMaterial);
+    const glove = add(new THREE.SphereGeometry(.1, 10, 8), darkMaterial, side * .39, .66, -.52);
+    glove.scale.set(1, .75, 1.2);
+    limb([side * .14, .62, .02], [side * .17, .43, -.2], .11, suitMaterial);
+    limb([side * .17, .43, -.2], [side * .2, .38, -.55], .095, suitMaterial);
+    const boot = add(new THREE.BoxGeometry(.22, .16, .32), darkMaterial, side * .2, .35, -.62);
+    boot.rotation.x = -.15;
+  }
+
+  const steeringWheel = add(new THREE.TorusGeometry(.22, .035, 8, 18), darkMaterial, 0, .66, -.55);
+  steeringWheel.rotation.x = .16;
+  add(new THREE.SphereGeometry(.17, 16, 12), faceMaterial, 0, 1.28, -.1);
+  const headTop = add(new THREE.SphereGeometry(.2, 16, 12), helmetMaterial, 0, 1.4, -.08);
+  headTop.scale.set(1.02, .78, 1.08);
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x17212b, roughness: .35 });
+  for (const side of [-1, 1]) {
+    add(new THREE.SphereGeometry(.027, 8, 6), eyeMaterial, side * .065, 1.29, -.245);
+    add(new THREE.SphereGeometry(.035, 8, 6), faceMaterial, side * .15, 1.28, -.19);
+  }
+  add(new THREE.ConeGeometry(.025, .08, 5), faceMaterial, 0, 1.25, -.27).rotation.x = -Math.PI / 2;
+  const mouth = add(new THREE.BoxGeometry(.07, .012, .012), eyeMaterial, 0, 1.205, -.245);
+  mouth.rotation.z = -.04;
+  const hairMaterial = new THREE.MeshStandardMaterial({ color: character.hair ?? 0x33241e, roughness: .8 });
+  if (character.female) {
+    for (const side of [-1, 1]) {
+      const lock = add(new THREE.CapsuleGeometry(.055, .28, 4, 7), hairMaterial, side * .17, 1.22, -.02);
+      lock.rotation.z = side * -.15;
+    }
+    const hairBack = add(new THREE.CapsuleGeometry(.11, .22, 4, 7), hairMaterial, 0, 1.23, .13);
+    hairBack.rotation.x = Math.PI / 2;
+  } else if (character.silhouette === 'stream') {
+    for (const side of [-1, 1]) {
+      const stripe = add(new THREE.ConeGeometry(.045, .34, 5), trimMaterial, side * .11, 1.36, .09);
+      stripe.rotation.x = -Math.PI / 2;
+    }
+  }
 
   const emblemColors = { star: 0xffed70, moon: 0xb7d4e8, bolt: 0xffe44d, sun: 0xffd15d, trident: 0x6ce6d8, ring: 0x59ffc0, shield: 0xf5f3e9, paw: 0xd6a9ff };
   const emblemMaterial = new THREE.MeshStandardMaterial({ color: emblemColors[character.emblem] || 0xfff2d1, emissive: character.emblem === 'ring' ? 0x1d8b55 : 0x000000 });
@@ -67,6 +136,7 @@ export function createKart(character = {}) {
     capeShape.moveTo(-.2, .95); capeShape.lineTo(.2, .95); capeShape.lineTo(.62, .18); capeShape.lineTo(-.62, .18); capeShape.closePath();
     const cape = new THREE.Mesh(new THREE.ShapeGeometry(capeShape), new THREE.MeshStandardMaterial({ color: character.cape, side: THREE.DoubleSide }));
     cape.position.set(0, 0, .42); cape.rotation.x = .08; root.add(cape);
+    root.userData.cape = cape;
   }
   if (character.silhouette === 'ears') {
     for (const side of [-1, 1]) {
@@ -82,6 +152,21 @@ export function createKart(character = {}) {
   if (character.silhouette === 'glow') add(new THREE.TorusGeometry(.24, .035, 6, 14), emblemMaterial, 0, 1.37, -.1).rotation.x = Math.PI / 2;
   if (character.silhouette === 'armor') {
     for (const side of [-1, 1]) add(new THREE.SphereGeometry(.14, 8, 6), trimMaterial, side * .32, 1.17, -.1);
+  }
+  if (character.emblem === 'trident') {
+    const tridentMaterial = new THREE.MeshStandardMaterial({ color: 0xf1d271, metalness: .55, roughness: .3 });
+    const shaft = add(new THREE.CylinderGeometry(.025, .025, .7, 8), tridentMaterial, .67, .72, -.35);
+    shaft.rotation.z = -.08;
+    for (const side of [-1, 0, 1]) {
+      const prong = add(new THREE.ConeGeometry(.045, .22, 5), tridentMaterial, .67 + side * .1, 1.15 - Math.abs(side) * .04, -.35);
+      prong.rotation.z = Math.PI;
+    }
+  }
+  if (character.female) {
+    for (const side of [-1, 1]) {
+      const bracelet = add(new THREE.TorusGeometry(.1, .025, 6, 12), trimMaterial, side * .4, .74, -.39);
+      bracelet.rotation.y = Math.PI / 2;
+    }
   }
 
   add(new THREE.BoxGeometry(1.35, .12, .22), bodyMaterial, 0, .98, .88);
@@ -104,6 +189,8 @@ export function createKart(character = {}) {
     innerFlame.rotation.x = Math.PI / 2;
     outerFlame.visible = false;
     innerFlame.visible = false;
+    outerFlame.userData.noOutline = true;
+    innerFlame.userData.noOutline = true;
     boostFlames.push(outerFlame, innerFlame);
   }
   const tireSpecs = [
@@ -121,6 +208,7 @@ export function createKart(character = {}) {
   }
   root.userData.wheels = wheels;
   root.userData.boostFlames = boostFlames;
+  addToonOutline(root);
   return root;
 }
 
@@ -128,4 +216,5 @@ export function updateKart(kart, speed, steer, deltaTime) {
   for (const wheel of kart.userData.wheels) wheel.rotation.x += speed * deltaTime * 2;
   kart.rotation.z += (steer * .08 - kart.rotation.z) * Math.min(1, deltaTime * 8);
   for (const flame of kart.userData.boostFlames) flame.visible = kart.userData.boosting;
+  if (kart.userData.cape) kart.userData.cape.rotation.z = Math.sin(performance.now() * .004 + speed * .05) * Math.min(.16, Math.abs(speed) * .004);
 }

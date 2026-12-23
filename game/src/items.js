@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addToonOutline } from './kart.js';
 
 const ITEM_TYPES = ['BOOST', 'MISSILE', 'BANANA', 'SHIELD'];
 
@@ -16,6 +17,7 @@ export function createRaceItems(scene, track) {
       const question = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
       question.scale.set(.8, .8, 1); question.position.y = .05;
       group.add(cube, question);
+      addToonOutline(cube, .07);
       const point = track.point(progress).addScaledVector(track.side(progress), lane);
       group.position.copy(point); group.position.y = 1.1;
       scene.add(group);
