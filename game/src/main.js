@@ -142,6 +142,16 @@ for (const [index, character] of CHARACTERS.entries()) {
   context.beginPath(); context.ellipse(190, 105, 29, 39, 0, 0, Math.PI * 2); context.fill();
   context.fillStyle = `#${character.helmet.toString(16).padStart(6, '0')}`;
   context.beginPath(); context.arc(190, 55, 25, 0, Math.PI * 2); context.fill();
+  context.fillStyle = `#${(character.skin ?? 0xf2b889).toString(16).padStart(6, '0')}`;
+  context.beginPath(); context.ellipse(190, 62, 17, 17, 0, 0, Math.PI * 2); context.fill();
+  context.fillStyle = '#fff6e8';
+  context.beginPath(); context.arc(184, 60, 3.5, 0, Math.PI * 2); context.arc(196, 60, 3.5, 0, Math.PI * 2); context.fill();
+  context.fillStyle = '#182333';
+  context.beginPath(); context.arc(185, 60, 1.7, 0, Math.PI * 2); context.arc(197, 60, 1.7, 0, Math.PI * 2); context.fill();
+  context.strokeStyle = `#${(character.hair ?? 0x33241e).toString(16).padStart(6, '0')}`; context.lineWidth = 7;
+  context.beginPath(); context.arc(190, 54, 21, Math.PI, Math.PI * 2); context.stroke();
+  context.fillStyle = `#${character.suit.toString(16).padStart(6, '0')}`;
+  context.beginPath(); context.moveTo(161, 90); context.lineTo(143, 118); context.lineTo(168, 111); context.moveTo(219, 90); context.lineTo(237, 118); context.lineTo(212, 111); context.fill();
   if (character.silhouette === 'ears') { context.beginPath(); context.moveTo(171, 40); context.lineTo(176, 14); context.lineTo(187, 38); context.moveTo(193, 38); context.lineTo(205, 14); context.lineTo(209, 40); context.fill(); }
   context.fillStyle = '#fff4d0'; context.font = 'bold 20px system-ui'; context.textAlign = 'center'; context.fillText(character.emblem.toUpperCase(), 190, 166);
   card.addEventListener('mouseenter', () => { selectedCharacter = character; document.querySelectorAll('.characterCard').forEach((entry, i) => entry.classList.toggle('selected', i === index)); });
