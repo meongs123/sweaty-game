@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { updateChaseCamera } from './camera.js';
 import { createKart, updateKart } from './kart.js';
 import { createTrack, MAPS } from './track.js';
-import { animateEnvironment, createEnvironment } from './environment.js';
+import { animateEnvironment, createAmbientParticles, createEnvironment } from './environment.js';
 import { createBarriers } from './barriers.js';
 import { createRaceItems, updateRaceItems, collectItem } from './items.js';
 import { CHARACTERS, characterById } from './characters.js';
@@ -99,6 +99,7 @@ function makeLabel(text) {
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 }
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .1, 1100);
+environment.ambientParticles = createAmbientParticles(camera, selectedMap);
 const windStreaks = createWindStreaks(camera);
 const impactParticles = [];
 const audioContext = typeof AudioContext === 'undefined' ? null : new AudioContext();

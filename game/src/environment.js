@@ -45,18 +45,18 @@ function setTransform(instances, index, position, scale, rotationY = 0) {
 function createSky(scene, track, mapId = 1) {
   const driftingClouds = [];
   const skyGeometry = new THREE.SphereGeometry(700, 36, 24);
-  const colors = [];
-  for (let index = 0; index < skyGeometry.attributes.position.count; index++) {
-    const height = Math.max(0, Math.min(1, skyGeometry.attributes.position.getY(index) / 700));
-    const base = [.62, .27, .38];
-    colors.push(base[0] + height * .17, base[1] + height * .19, base[2] + height * .2);
-  }
-  skyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  scene.add(new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({
-    vertexColors: true,
+  const skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     fog: false,
-  })));
+    uniforms: {
+      uHorizon: { value: new THREE.Color(mapId === 2 ? 0xe67868 : mapId === 4 ? 0xf08a68 : 0xf07672) },
+      uMiddle: { value: new THREE.Color(mapId === 3 ? 0x8a557f : 0x9b5485) },
+      uZenith: { value: new THREE.Color(mapId === 2 ? 0x313e63 : 0x4e4c83) },
+    },
+    vertexShader: `varying float vSkyHeight; void main(){ vSkyHeight=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 uHorizon; uniform vec3 uMiddle; uniform vec3 uZenith; varying float vSkyHeight; void main(){ float h=smoothstep(-.18,.62,vSkyHeight); vec3 sky=mix(uHorizon,uMiddle,h); sky=mix(sky,uZenith,smoothstep(.28,1.0,vSkyHeight)); gl_FragColor=vec4(sky,1.0); }`,
+  });
+  scene.add(new THREE.Mesh(skyGeometry, skyMaterial));
 
   const sun = new THREE.Mesh(
     new THREE.SphereGeometry(18, 24, 16),
@@ -81,7 +81,7 @@ function createSky(scene, track, mapId = 1) {
     driftingClouds.push(cloud);
   }
 
-  const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x666b6d : mapId === 4 ? 0xe4cb8c : 0x71898b, roughness: 1 });
+  const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x424750 : mapId === 4 ? 0x826c66 : 0x485069, roughness: 1 });
   const hillGeometry = new THREE.SphereGeometry(1, 18, 12);
   let minimumHillClearance = Infinity;
   for (let hillIndex = 0; hillIndex < 18; hillIndex++) {
@@ -96,7 +96,29 @@ function createSky(scene, track, mapId = 1) {
     minimumHillClearance = Math.min(minimumHillClearance, clearance);
     console.assert(clearance >= 40, `Hill clearance failed: ${horizontalDistance.toFixed(1)} m from road, radius ${hillRadius.toFixed(1)} m`);
   }
+  createDistantSilhouette(scene, mapId);
   return { driftingClouds, minimumHillClearance };
+}
+
+function createDistantSilhouette(scene, mapId) {
+  const material = new THREE.MeshBasicMaterial({ color: mapId === 4 ? 0x4b596b : mapId === 3 ? 0x343a52 : 0x3b435b });
+  for (let index = 0; index < 48; index++) {
+    const angle = index / 48 * Math.PI * 2;
+    const radius = 360 + index % 3 * 12;
+    const group = new THREE.Group();
+    if (mapId === 2) {
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(28 + index % 4 * 7, 65 + index % 5 * 8, 5), material);
+      peak.position.y = 27; group.add(peak);
+    } else if (mapId === 3) {
+      const building = new THREE.Mesh(new THREE.BoxGeometry(20 + index % 3 * 6, 35 + index % 6 * 9, 16), material);
+      building.position.y = building.geometry.parameters.height / 2; group.add(building);
+    } else {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 7), material);
+      hill.scale.set(33, 18 + index % 4 * 4, 22); hill.position.y = 10; group.add(hill);
+    }
+    group.position.set(Math.cos(angle) * radius, -4, Math.sin(angle) * radius);
+    scene.add(group);
+  }
 }
 
 function createTreeInstances(scene, track, assets, mapId = 1) {
@@ -678,8 +700,36 @@ export function createEnvironment(scene, track, mapId = 1) {
   };
 }
 
+export function createAmbientParticles(camera, mapId = 1) {
+  const particleCount = 140;
+  const positions = new Float32Array(particleCount * 3);
+  for (let index = 0; index < particleCount; index++) {
+    positions[index * 3] = (Math.random() - .5) * 34;
+    positions[index * 3 + 1] = (Math.random() - .5) * 20;
+    positions[index * 3 + 2] = -8 - Math.random() * 38;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const color = mapId === 2 ? 0xd8ecff : mapId === 3 ? 0x70efff : mapId === 4 ? 0xffd58c : 0xffefad;
+  const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+    color,
+    size: .075,
+    sizeAttenuation: false,
+    transparent: true,
+    opacity: .65,
+    depthWrite: false,
+  }));
+  points.frustumCulled = false;
+  camera.add(points);
+  return points;
+}
+
 export function animateEnvironment(environment, time) {
   for (const { arm, phase } of environment.wavingArms) arm.rotation.z = -.8 + Math.sin(time * 4 + phase) * .45;
   for (const [index, cloud] of environment.driftingClouds.entries()) cloud.position.x += .003 + (index % 3) * .001;
   for (const [index, wave] of environment.beachWaves.entries()) wave.position.y = (index === 0 ? .15 : .17) + Math.sin(time * 2 + index * .7) * .12;
+  if (environment.ambientParticles) {
+    environment.ambientParticles.rotation.z = Math.sin(time * .2) * .025;
+    environment.ambientParticles.position.y = Math.sin(time * .8) * .35;
+  }
 }

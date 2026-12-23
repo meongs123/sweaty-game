@@ -50,6 +50,42 @@ function measureNonAdjacentClearance(spline) {
   return minimumDistance;
 }
 
+function createGroundTexture(theme) {
+  const palette = {
+    arena: ['#416f3b', '#79a34d', '#315b35'],
+    mountain: ['#484b45', '#777568', '#343a35'],
+    city: ['#4b5058', '#74747a', '#292e39'],
+    beach: ['#c7a56b', '#f0d18b', '#a77e50'],
+  }[theme] || ['#416f3b', '#79a34d', '#315b35'];
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 256, 256);
+  gradient.addColorStop(0, palette[0]);
+  gradient.addColorStop(.52, palette[1]);
+  gradient.addColorStop(1, palette[2]);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 256, 256);
+  for (let index = 0; index < 2600; index++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const light = Math.random() > .52;
+    context.fillStyle = light ? 'rgba(255,239,190,.13)' : 'rgba(13,24,30,.16)';
+    if (theme === 'city' && index % 13 === 0) {
+      context.strokeStyle = 'rgba(20,24,32,.35)'; context.lineWidth = 1;
+      context.beginPath(); context.moveTo(x, y); context.lineTo(x + Math.random() * 12, y + Math.random() * 7); context.stroke();
+    } else {
+      context.fillRect(x, y, theme === 'beach' ? 2.2 : 1.3, theme === 'mountain' ? 2.1 : 1.2);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(20, 20);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 export function createTrack(scene, mapId = 1) {
   const map = MAPS[mapId] || MAPS[1];
   const points = map.waypoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -110,7 +146,7 @@ export function createTrack(scene, mapId = 1) {
 
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 900),
-    new THREE.MeshStandardMaterial({ color: map.ground }),
+    new THREE.MeshStandardMaterial({ color: map.ground, map: createGroundTexture(map.theme), roughness: .94 }),
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -.25;
