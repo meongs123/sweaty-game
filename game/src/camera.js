@@ -18,7 +18,7 @@ export function updateChaseCamera(camera, vehicle, deltaTime, snap = false) {
   camera.up.set(0, 1, 0);
   camera.lookAt(
     vehicle.position.x + forward.x * 5,
-    1.0,
+    1.24,
     vehicle.position.z + forward.z * 5,
   );
   const targetFov = 68 + speedRatio * 14 + (vehicle.boost > 0 ? 3 : 0);

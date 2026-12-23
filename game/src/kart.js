@@ -63,12 +63,12 @@ function createToonMaterial(color, map = null) {
   });
 }
 const BODY_RINGS = [
-  { z: -1.08, width: .28, top: .48, bottom: .25 },
-  { z: -.82, width: .43, top: .57, bottom: .19 },
-  { z: -.42, width: .61, top: .62, bottom: .16 },
-  { z: .15, width: .68, top: .6, bottom: .16 },
-  { z: .66, width: .58, top: .54, bottom: .19 },
-  { z: 1.02, width: .4, top: .47, bottom: .24 },
+  { z: -1.36, width: .28, top: .48, bottom: .25 },
+  { z: -1.03, width: .43, top: .57, bottom: .19 },
+  { z: -.54, width: .61, top: .62, bottom: .16 },
+  { z: .2, width: .68, top: .6, bottom: .16 },
+  { z: .86, width: .58, top: .54, bottom: .19 },
+  { z: 1.36, width: .4, top: .47, bottom: .24 },
 ];
 
 function createSculptedBodyGeometry() {
@@ -110,8 +110,7 @@ function createPaintTexture(character) {
   context.fillStyle = `#${(character.body ?? 0xf34d3d).toString(16).padStart(6, '0')}`;
   context.fillRect(0, 0, 256, 256);
   context.fillStyle = character.id === 'velocity-vex' ? '#ffe45c' : character.id === 'shadow-lynx' ? '#a663e6' : '#f3eee8';
-  context.fillRect(20, 0, 18, 256);
-  context.fillRect(218, 0, 18, 256);
+  context.fillRect(20, 0, 22, 256);
   context.globalAlpha = .28;
   context.fillStyle = '#ffffff';
   context.fillRect(0, 14, 256, 5);
@@ -183,7 +182,7 @@ export function createKart(character = {}) {
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = .04;
-  shadow.scale.set(.72, 1.08, 1);
+  shadow.scale.set(.86, 1.3, 1);
   shadow.renderOrder = 1;
   shadow.userData.noOutline = true;
   root.add(shadow);
@@ -225,14 +224,20 @@ export function createKart(character = {}) {
   for (const side of [-1, 1]) {
     const sidePod = add(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshPhysicalMaterial({ map: createCarbonTexture(), color: character.body, roughness: .34, metalness: .35, clearcoat: .7 }), side * .53, .34, -.06);
     sidePod.scale.set(.16, .2, .76);
-    const exhaust = add(new THREE.CylinderGeometry(.055, .055, .22, 10), darkMaterial, side * .32, .25, .92);
+    const exhaust = add(new THREE.CylinderGeometry(.09, .09, .34, 12), darkMaterial, side * .37, .32, 1.16);
     exhaust.rotation.x = Math.PI / 2;
-    const exhaustTip = add(new THREE.CylinderGeometry(.07, .055, .12, 10), METAL_MATERIAL, side * .32, .25, .99);
+    const exhaustTip = add(new THREE.CylinderGeometry(.14, .11, .2, 14), new THREE.MeshStandardMaterial({ color: 0xe8b94e, metalness: .72, roughness: .24, emissive: 0x492604 }), side * .37, .32, 1.36);
     exhaustTip.rotation.x = Math.PI / 2;
+    const exhaustLip = add(new THREE.TorusGeometry(.115, .025, 7, 14), new THREE.MeshStandardMaterial({ color: 0xffdf83, metalness: .8, roughness: .2 }), side * .37, .32, 1.46);
     const suspension = new THREE.Mesh(SUSPENSION_GEOMETRY, METAL_MATERIAL);
     suspension.position.set(side * .52, .32, .12);
     suspension.rotation.x = Math.PI / 2.8;
     root.add(suspension);
+  }
+  const engine = add(new THREE.BoxGeometry(.62, .3, .48), METAL_MATERIAL, 0, .47, 1.03);
+  engine.userData.noOutline = true;
+  for (let fin = 0; fin < 5; fin++) {
+    add(new THREE.BoxGeometry(.52, .035, .035), darkMaterial, 0, .38 + fin * .045, .87);
   }
   const diffuser = add(new THREE.BoxGeometry(.72, .11, .25), darkMaterial, 0, .18, .93);
   for (let fin = 0; fin < 4; fin++) add(new THREE.BoxGeometry(.035, .12, .25), METAL_MATERIAL, (fin - 1.5) * .16, .16, .94);
@@ -466,13 +471,13 @@ export function createKart(character = {}) {
     const outerFlame = add(
       new THREE.ConeGeometry(.13, .58, 8),
       new THREE.MeshBasicMaterial({ color: 0xff7134 }),
-      side * .29, .27, 1.17,
+      side * .37, .32, 1.62,
     );
     outerFlame.rotation.x = Math.PI / 2;
     const innerFlame = add(
       new THREE.ConeGeometry(.065, .38, 8),
       new THREE.MeshBasicMaterial({ color: 0xffed78 }),
-      side * .29, .27, 1.12,
+      side * .37, .32, 1.58,
     );
     innerFlame.rotation.x = Math.PI / 2;
     outerFlame.visible = false;
@@ -482,17 +487,17 @@ export function createKart(character = {}) {
     boostFlames.push(outerFlame, innerFlame);
   }
   const tireSpecs = [
-    { z: -.64, radius: character.id === 'velocity-vex' ? .205 : .225 },
-    { z: .66, radius: character.id === 'steel-titan' ? .29 : character.id === 'velocity-vex' ? .235 : .275 },
+    { z: -.88, radius: character.id === 'velocity-vex' ? .205 : .225, width: .17 },
+    { z: .91, radius: character.id === 'steel-titan' ? .36 : .325, width: .28 },
   ];
   for (const side of [-1, 1]) {
     for (const spec of tireSpecs) {
-      const tire = add(new THREE.CylinderGeometry(spec.radius, spec.radius, .18, 16), darkMaterial, side * .56, spec.radius, spec.z);
+      const tire = add(new THREE.CylinderGeometry(spec.radius, spec.radius, spec.width, 18), darkMaterial, side * .59, spec.radius, spec.z);
       tire.rotation.z = Math.PI / 2;
-      const fender = add(new THREE.TorusGeometry(spec.radius * 1.12, .045, 6, 18, Math.PI), bodyMaterial, side * .56, spec.radius, spec.z);
+      const fender = add(new THREE.TorusGeometry(spec.radius * 1.12, .055, 7, 20, Math.PI), bodyMaterial, side * .59, spec.radius, spec.z);
       fender.rotation.y = Math.PI / 2;
       const hubMaterial = character.id === 'tide-king' ? new THREE.MeshStandardMaterial({ color: 0xf0cf69, metalness: .5 }) : trimMaterial;
-      const hub = add(new THREE.CylinderGeometry(spec.radius * .42, spec.radius * .42, .2, 12), hubMaterial, side * .56, spec.radius, spec.z);
+      const hub = add(new THREE.CylinderGeometry(spec.radius * .42, spec.radius * .42, spec.width + .02, 14), hubMaterial, side * .59, spec.radius, spec.z);
       hub.rotation.z = Math.PI / 2;
       const disc = add(new THREE.CylinderGeometry(spec.radius * .62, spec.radius * .62, .045, 14), METAL_MATERIAL, side * .43, spec.radius, spec.z);
       disc.rotation.z = Math.PI / 2;
@@ -501,8 +506,8 @@ export function createKart(character = {}) {
           : character.id === 'velocity-vex' ? 0xffd64c
             : character.id === 'shadow-lynx' ? 0xa967ed : character.body;
       const sidewall = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * .78, .018, 5, 14), new THREE.MeshStandardMaterial({ color: stripeColor }));
-      sidewall.position.set(side * .67, spec.radius, spec.z); sidewall.rotation.y = Math.PI / 2; root.add(sidewall);
-      const hubMark = add(new THREE.SphereGeometry(.055, 8, 6), new THREE.MeshStandardMaterial({ color: stripeColor, emissive: character.id === 'emerald-beacon' ? 0x1c7542 : 0x000000 }), side * .79, spec.radius, spec.z);
+      sidewall.position.set(side * (.59 + spec.width * .58), spec.radius, spec.z); sidewall.rotation.y = Math.PI / 2; root.add(sidewall);
+      const hubMark = add(new THREE.SphereGeometry(.055, 8, 6), new THREE.MeshStandardMaterial({ color: stripeColor, emissive: character.id === 'emerald-beacon' ? 0x1c7542 : 0x000000 }), side * (.62 + spec.width * .65), spec.radius, spec.z);
       wheels.push(tire, hub);
       for (let tread = 0; tread < 10; tread++) {
         const angle = tread / 10 * Math.PI * 2;
