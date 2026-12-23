@@ -15,6 +15,53 @@ const RIVET_GEOMETRY = new THREE.SphereGeometry(.025, 6, 5);
 const DIAL_GEOMETRY = new THREE.CylinderGeometry(.055, .055, .025, 12);
 const SUSPENSION_GEOMETRY = new THREE.CylinderGeometry(.025, .025, .42, 6);
 const HEADLIGHT_GEOMETRY = new THREE.SphereGeometry(.075, 10, 8);
+const TOON_VERTEX_SHADER = `
+  varying vec3 vNormalView;
+  varying vec3 vViewDirection;
+  varying vec2 vUvMap;
+  void main() {
+    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDirection = normalize(-viewPosition.xyz);
+    vUvMap = uv;
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`;
+const TOON_FRAGMENT_SHADER = `
+  uniform vec3 uBaseColor;
+  uniform sampler2D uPaintMap;
+  uniform float uUseMap;
+  varying vec3 vNormalView;
+  varying vec3 vViewDirection;
+  varying vec2 vUvMap;
+  void main() {
+    vec3 n = normalize(vNormalView);
+    vec3 v = normalize(vViewDirection);
+    vec3 lightDirection = normalize(vec3(-0.35, 0.8, 0.48));
+    float diffuse = max(dot(n, lightDirection), 0.0);
+    float band = diffuse > 0.72 ? 1.0 : (diffuse > 0.34 ? 0.72 : 0.43);
+    vec3 paint = uBaseColor * mix(vec3(1.0), texture2D(uPaintMap, vUvMap).rgb, uUseMap);
+    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.6);
+    vec3 reflected = reflect(-lightDirection, n);
+    float specular = pow(max(dot(reflected, v), 0.0), 26.0) * 0.34;
+    vec3 color = paint * band + vec3(0.22, 0.58, 0.82) * rim * 0.5 + vec3(specular);
+    gl_FragColor = vec4(color, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+function createToonMaterial(color, map = null) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uBaseColor: { value: new THREE.Color(color) },
+      uPaintMap: { value: map },
+      uUseMap: { value: map ? 1 : 0 },
+    },
+    vertexShader: TOON_VERTEX_SHADER,
+    fragmentShader: TOON_FRAGMENT_SHADER,
+  });
+}
 const BODY_RINGS = [
   { z: -1.08, width: .28, top: .48, bottom: .25 },
   { z: -.82, width: .43, top: .57, bottom: .19 },
@@ -107,6 +154,7 @@ export function addToonOutline(root, thickness = .035) {
     if (object.isMesh && !object.userData.noOutline) sourceMeshes.push(object);
   });
   for (const source of sourceMeshes) {
+    source.castShadow = true;
     const outline = new THREE.Mesh(source.geometry, OUTLINE_MATERIAL);
     outline.position.copy(source.position);
     outline.quaternion.copy(source.quaternion);
@@ -121,19 +169,12 @@ export function addToonOutline(root, thickness = .035) {
 // front tires Ø0.45 m; chibi helmet diameter about 0.62 m.
 export function createKart(character = {}) {
   const root = new THREE.Group();
-  const bodyMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: createPaintTexture(character),
-    roughness: .2,
-    metalness: .24,
-    clearcoat: 1,
-    clearcoatRoughness: .12,
-  });
+  const bodyMaterial = createToonMaterial(0xffffff, createPaintTexture(character));
   const darkMaterial = character.id === 'night-knight'
     ? new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: .85 })
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
-  const suitMaterial = new THREE.MeshPhysicalMaterial({ map: createSuitTexture(character), roughness: .3, clearcoat: .45 });
-  const helmetMaterial = new THREE.MeshPhysicalMaterial({ color: character.helmet ?? 0xffd948, roughness: .16, metalness: .12, clearcoat: 1, clearcoatRoughness: .08 });
+  const suitMaterial = createToonMaterial(0xffffff, createSuitTexture(character));
+  const helmetMaterial = createToonMaterial(character.helmet ?? 0xffd948);
   const faceMaterial = new THREE.MeshStandardMaterial({ color: character.skin ?? 0xf2b889, roughness: .72 });
   const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2d1 });
   const shadow = new THREE.Mesh(
@@ -146,6 +187,9 @@ export function createKart(character = {}) {
   shadow.renderOrder = 1;
   shadow.userData.noOutline = true;
   root.add(shadow);
+  root.userData.blobShadow = shadow;
+  const steeringArms = [];
+  const eyePupils = [];
 
   function add(geometry, material, x, y, z) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -204,7 +248,8 @@ export function createKart(character = {}) {
     const shoulder = add(new THREE.SphereGeometry(.16, 12, 8), trimMaterial, side * .24, 1.02, -.08);
     shoulder.scale.set(1, .8, 1.1);
     limb([side * .25, 1.0, -.08], [side * .4, .78, -.26], .09, suitMaterial);
-    limb([side * .4, .78, -.26], [side * .39, .66, -.52], .085, suitMaterial);
+    const forearm = limb([side * .4, .78, -.26], [side * .39, .66, -.52], .085, suitMaterial);
+    steeringArms.push({ mesh: forearm, base: forearm.quaternion.clone() });
     const glove = add(new THREE.SphereGeometry(.1, 10, 8), darkMaterial, side * .39, .66, -.52);
     glove.scale.set(1, .75, 1.2);
     for (let finger = 0; finger < 3; finger++) {
@@ -229,7 +274,8 @@ export function createKart(character = {}) {
   for (const side of [-1, 1]) {
     const eye = add(new THREE.SphereGeometry(.045, 10, 8), eyeWhite, side * .065, 1.305, -.24);
     eye.scale.set(1.15, .62, .5);
-    add(new THREE.SphereGeometry(.022, 8, 6), eyeMaterial, side * .065, 1.305, -.262);
+    const pupil = add(new THREE.SphereGeometry(.022, 8, 6), eyeMaterial, side * .065, 1.305, -.262);
+    eyePupils.push({ mesh: pupil, baseX: side * .065 });
     const brow = add(new THREE.CapsuleGeometry(.018, .08, 3, 5), new THREE.MeshStandardMaterial({ color: character.hair ?? 0x33241e }), side * .065, 1.36, -.23);
     brow.rotation.z = side * -.14;
     add(new THREE.SphereGeometry(.035, 8, 6), faceMaterial, side * .15, 1.28, -.19);
@@ -240,7 +286,14 @@ export function createKart(character = {}) {
   add(new THREE.ConeGeometry(.025, .08, 5), faceMaterial, 0, 1.25, -.27).rotation.x = -Math.PI / 2;
   const mouth = add(new THREE.BoxGeometry(.07, .012, .012), eyeMaterial, 0, 1.205, -.245);
   mouth.rotation.z = -.04;
-  const visorMaterial = new THREE.MeshStandardMaterial({ color: character.id === 'tide-king' ? 0x062b3a : 0x10151f, metalness: .28, roughness: .2 });
+  const visorMaterial = new THREE.MeshStandardMaterial({
+    color: character.id === 'tide-king' ? 0x062b3a : 0x10151f,
+    metalness: .28,
+    roughness: .2,
+    transparent: true,
+    opacity: .78,
+    depthWrite: false,
+  });
   const visor = add(new THREE.SphereGeometry(.29, 20, 12, 0, Math.PI, .58, .58), visorMaterial, 0, 1.42, -.07);
   visor.scale.set(1.05, .92, 1.08);
   visor.rotation.y = Math.PI;
@@ -480,14 +533,42 @@ export function createKart(character = {}) {
   }
   root.userData.wheels = wheels;
   root.userData.boostFlames = boostFlames;
+  root.userData.steeringArms = steeringArms;
+  root.userData.eyePupils = eyePupils;
+  root.userData.driverHead = headTop;
+  root.userData.driverTorso = torso;
+  root.userData.animTime = 0;
   addToonOutline(root);
   return root;
 }
 
 export function updateKart(kart, speed, steer, deltaTime) {
+  kart.userData.animTime += deltaTime;
   for (const wheel of kart.userData.wheels) wheel.rotation.x += speed * deltaTime * 2;
   kart.rotation.z += (steer * .08 - kart.rotation.z) * Math.min(1, deltaTime * 8);
   for (const flame of kart.userData.boostFlames) flame.visible = kart.userData.boosting;
+  const bob = Math.sin(kart.userData.animTime * 7) * .012;
+  if (kart.userData.driverTorso) {
+    kart.userData.driverTorso.position.y = .82 + bob;
+    kart.userData.driverTorso.rotation.z = -steer * .08;
+  }
+  if (kart.userData.driverHead) {
+    kart.userData.driverHead.position.y = 1.42 + bob * .7;
+    kart.userData.driverHead.rotation.z = -steer * .1;
+  }
+  for (const eye of kart.userData.eyePupils) eye.mesh.position.x = eye.baseX + steer * .018;
+  for (const arm of kart.userData.steeringArms) {
+    const steeringRotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), steer * .12);
+    arm.mesh.quaternion.copy(arm.base).multiply(steeringRotation);
+  }
+  const shadow = kart.userData.blobShadow;
+  if (shadow) {
+    const speedFactor = Math.min(1, Math.abs(speed) / 42);
+    shadow.scale.set(.72 + speedFactor * .12, 1.08 + speedFactor * .26, 1);
+    shadow.material.opacity = .24 - speedFactor * .08;
+  }
+  const boostSquash = kart.userData.boosting ? .96 : 1;
+  kart.scale.y += (boostSquash - kart.scale.y) * Math.min(1, deltaTime * 8);
   if (kart.userData.cape) {
     const wave = Math.sin(performance.now() * .004 + speed * .05) * Math.min(.16, Math.abs(speed) * .004);
     kart.userData.cape.rotation.z = wave;

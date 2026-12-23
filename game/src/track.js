@@ -81,7 +81,9 @@ export function createTrack(scene, mapId = 1) {
   roadGeometry.setIndex(indices);
   roadGeometry.computeVertexNormals();
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x20232f, roughness: .2, metalness: .34, side: THREE.DoubleSide, emissive: 0x120b19, emissiveIntensity: .16 });
-  scene.add(new THREE.Mesh(roadGeometry, asphalt));
+  const roadMesh = new THREE.Mesh(roadGeometry, asphalt);
+  roadMesh.receiveShadow = true;
+  scene.add(roadMesh);
 
   for (const [edgeIndex, edge] of [-1, 1].entries()) {
     const edgePositions = [];
@@ -112,6 +114,7 @@ export function createTrack(scene, mapId = 1) {
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -.25;
+  grass.receiveShadow = true;
   scene.add(grass);
 
 
