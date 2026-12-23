@@ -135,19 +135,26 @@ function createSky(scene, track, mapId = 1) {
     scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd8e7ff, size: 1.8, sizeAttenuation: false })));
   }
 
-  const cloudMaterial = new THREE.MeshStandardMaterial({
-    color: mapId === 3 ? 0x515a78 : mapId === 2 ? 0xd68b9c : 0xffd3c7,
-    emissive: mapId === 3 ? 0x11172a : mapId === 2 ? 0x54263e : 0x62414a,
-    roughness: 1,
-  });
-  const cloudGeometry = new THREE.SphereGeometry(1, 12, 8);
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 128;
+  cloudCanvas.height = 128;
+  const cloudContext = cloudCanvas.getContext('2d');
+  const cloudGradient = cloudContext.createRadialGradient(64, 64, 12, 64, 64, 62);
+  const cloudColor = mapId === 3 ? '178,194,225' : mapId === 2 ? '242,181,194' : '255,245,238';
+  cloudGradient.addColorStop(0, `rgba(${cloudColor},.92)`);
+  cloudGradient.addColorStop(.58, `rgba(${cloudColor},.72)`);
+  cloudGradient.addColorStop(1, `rgba(${cloudColor},0)`);
+  cloudContext.fillStyle = cloudGradient;
+  cloudContext.fillRect(0, 0, 128, 128);
+  const cloudTexture = new THREE.CanvasTexture(cloudCanvas);
+  const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, transparent: true, depthWrite: false, fog: false });
   for (let cloudIndex = 0; cloudIndex < 24; cloudIndex++) {
     const cloud = new THREE.Group();
     const puffCount = 3 + cloudIndex % 3;
     for (let puff = 0; puff < puffCount; puff++) {
-      const lobe = new THREE.Mesh(cloudGeometry, cloudMaterial);
-      lobe.position.set((puff - (puffCount - 1) / 2) * 9, puff % 2 * 2, 0);
-      lobe.scale.set(12, 5 + puff % 2 * 2, 8);
+      const lobe = new THREE.Sprite(cloudMaterial);
+      lobe.position.set((puff - (puffCount - 1) / 2) * 5, puff % 2 * 1.8, 0);
+      lobe.scale.set(16 + puff % 2 * 4, 8 + puff % 3 * 1.5, 1);
       cloud.add(lobe);
     }
     cloud.position.set(-400 + cloudIndex * 38, 85 + cloudIndex % 4 * 18, -360);
@@ -584,6 +591,9 @@ function createPitArea(scene, track, assets) {
 
 function createBeachFeatures(scene, track, assets) {
   const waterSamples = 560;
+  // track.side() is the driving-left edge; the sea starts just outside the rail
+  // and extends 131 m into the left infield for a clear start-line sightline.
+  const waterEdgeOffsets = [9, 140];
   const waterPositions = [];
   const waterIndices = [];
   for (let index = 0; index <= waterSamples; index++) {
@@ -591,7 +601,7 @@ function createBeachFeatures(scene, track, assets) {
     const center = track.point(progress);
     // Positive track side is screen-left when following the spline tangent.
     const left = track.side(progress);
-    for (const offset of [9, 129]) {
+    for (const offset of waterEdgeOffsets) {
       const vertex = center.clone().addScaledVector(left, offset);
       waterPositions.push(vertex.x, .15, vertex.z);
     }

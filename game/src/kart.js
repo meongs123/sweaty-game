@@ -173,7 +173,13 @@ export function createKart(character = {}) {
     ? new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: .85 })
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
   const suitMaterial = createToonMaterial(0xffffff, createSuitTexture(character));
-  const helmetMaterial = createToonMaterial(character.helmet ?? 0xffd948);
+  const helmetMaterial = new THREE.MeshPhysicalMaterial({
+    color: character.helmet ?? 0xffd948,
+    metalness: .12,
+    roughness: .2,
+    clearcoat: 1,
+    clearcoatRoughness: .12,
+  });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: character.skin ?? 0xf2b889, roughness: .72 });
   const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2d1 });
   const shadow = new THREE.Mesh(
@@ -234,8 +240,10 @@ export function createKart(character = {}) {
     suspension.rotation.x = Math.PI / 2.8;
     root.add(suspension);
   }
-  const engine = add(new THREE.BoxGeometry(.62, .3, .48), METAL_MATERIAL, 0, .47, 1.03);
+  const engine = add(new THREE.SphereGeometry(1, 16, 12), bodyMaterial, 0, .55, 1.03);
+  engine.scale.set(.4, .28, .4);
   engine.userData.noOutline = true;
+  add(new THREE.BoxGeometry(.68, .38, .14), bodyMaterial, 0, .72, .43);
   for (let fin = 0; fin < 5; fin++) {
     add(new THREE.BoxGeometry(.52, .035, .035), darkMaterial, 0, .38 + fin * .045, .87);
   }
@@ -243,6 +251,7 @@ export function createKart(character = {}) {
   for (let fin = 0; fin < 4; fin++) add(new THREE.BoxGeometry(.035, .12, .25), METAL_MATERIAL, (fin - 1.5) * .16, .16, .94);
 
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
+  const driverStartIndex = root.children.length;
   const torso = add(new THREE.CapsuleGeometry(.19, .46, 5, 10), suitMaterial, 0, .82, -.12);
   torso.rotation.x = -.12;
   add(new THREE.CylinderGeometry(.075, .09, .14, 10), faceMaterial, 0, 1.12, -.1);
@@ -429,6 +438,14 @@ export function createKart(character = {}) {
       bracelet.rotation.y = Math.PI / 2;
     }
   }
+
+  const driverGroup = new THREE.Group();
+  const driverParts = root.children.slice(driverStartIndex);
+  for (const part of driverParts) driverGroup.add(part);
+  driverGroup.scale.setScalar(1.6);
+  driverGroup.position.y = -.28;
+  root.add(driverGroup);
+  root.userData.driverGroup = driverGroup;
 
   const wingMaterial = character.id === 'night-knight' ? new THREE.MeshStandardMaterial({ color: 0x171b24, metalness: .3 }) : bodyMaterial;
   add(new THREE.BoxGeometry(1.35, .12, .22), wingMaterial, 0, .98, .88);
