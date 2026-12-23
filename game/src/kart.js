@@ -168,14 +168,7 @@ export function addToonOutline(root, thickness = .035) {
 // front tires Ø0.45 m; chibi helmet diameter about 0.62 m.
 export function createKart(character = {}) {
   const root = new THREE.Group();
-  const bodyMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: createPaintTexture(character),
-    roughness: .24,
-    metalness: .2,
-    clearcoat: .95,
-    clearcoatRoughness: .12,
-  });
+  const bodyMaterial = new THREE.MeshToonMaterial({ color: 0xffffff, map: createPaintTexture(character) });
   const darkMaterial = character.id === 'night-knight'
     ? new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: .85 })
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
@@ -222,11 +215,27 @@ export function createKart(character = {}) {
   }
 
   add(createSculptedBodyGeometry(), bodyMaterial, 0, 0, 0);
+  const roundedNose = add(new THREE.SphereGeometry(1, 20, 14), bodyMaterial, 0, .39, -1.06);
+  roundedNose.scale.set(.45, .23, .5);
   const accentMaterial = new THREE.MeshStandardMaterial({ color: character.suit ?? 0xf1d36c, metalness: .3, roughness: .32 });
   const carbonMaterial = new THREE.MeshStandardMaterial({ map: createCarbonTexture(), color: 0xffffff, roughness: .58, metalness: .18 });
+  const frameMaterial = new THREE.MeshStandardMaterial({ color: 0xc6d0d3, metalness: .72, roughness: .28 });
   add(new THREE.BoxGeometry(1.12, .12, 1.88), carbonMaterial, 0, .2, .02); // chassis floor
   add(new THREE.BoxGeometry(1.18, .1, .28), darkMaterial, 0, .16, -1.32); // front splitter
   for (const side of [-1, 1]) add(new THREE.BoxGeometry(.42, .08, .2), accentMaterial, side * .42, .14, -1.31);
+
+  const tube = (points, radius = .045, material = frameMaterial) => {
+    const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    return add(new THREE.TubeGeometry(curve, Math.max(8, points.length * 5), radius, 8, false), material, 0, 0, 0);
+  };
+  for (const side of [-1, 1]) {
+    tube([[side * .58, .24, -1.24], [side * .68, .34, -.72], [side * .66, .34, .65], [side * .58, .27, 1.2]], .055);
+    tube([[side * .7, .24, -.74], [side * .78, .34, -.32], [side * .78, .34, .62], [side * .67, .24, .95]], .06, accentMaterial);
+    tube([[side * .6, .28, -.82], [side * .38, .5, -.9], [side * .16, .24, -.98]], .035);
+    tube([[side * .57, .3, .74], [side * .35, .52, .86], [side * .1, .28, .98]], .04);
+  }
+  tube([[-.6, .27, -1.26], [-.42, .12, -1.42], [0, .1, -1.48], [.42, .12, -1.42], [.6, .27, -1.26]], .07, darkMaterial);
+  tube([[-.58, .26, 1.14], [-.3, .2, 1.28], [.3, .2, 1.28], [.58, .26, 1.14]], .055);
   const plateCanvas = document.createElement('canvas');
   plateCanvas.width = 128; plateCanvas.height = 48;
   const plateContext = plateCanvas.getContext('2d');
@@ -260,6 +269,18 @@ export function createKart(character = {}) {
   engine.scale.set(.4, .28, .4);
   engine.userData.noOutline = true;
   add(new THREE.BoxGeometry(.68, .38, .14), bodyMaterial, 0, .72, .43);
+  const fuelTank = add(new THREE.SphereGeometry(1, 14, 10), accentMaterial, 0, .39, -.43);
+  fuelTank.scale.set(.22, .16, .32);
+  const fuelCap = add(new THREE.CylinderGeometry(.075, .075, .035, 12), METAL_MATERIAL, 0, .56, -.43);
+  fuelCap.rotation.x = Math.PI / 2;
+  const engineSideMaterial = new THREE.MeshStandardMaterial({ color: 0x68777d, metalness: .64, roughness: .34 });
+  for (const side of [-1, 1]) {
+    const engineCase = add(new THREE.CylinderGeometry(.16, .2, .34, 12), engineSideMaterial, side * .42, .49, .97);
+    engineCase.rotation.z = Math.PI / 2;
+    for (let fin = 0; fin < 4; fin++) {
+      add(new THREE.BoxGeometry(.035, .25, .3), METAL_MATERIAL, side * (.48 + fin * .025), .49, .97);
+    }
+  }
   for (let fin = 0; fin < 5; fin++) {
     add(new THREE.BoxGeometry(.52, .035, .035), darkMaterial, 0, .38 + fin * .045, .87);
   }
@@ -544,8 +565,14 @@ export function createKart(character = {}) {
   }
   const tireSpecs = [
     { z: -.88, radius: character.id === 'velocity-vex' ? .205 : .225, width: .17 },
-    { z: .91, radius: character.id === 'steel-titan' ? .36 : .325, width: .28 },
+    { z: .91, radius: character.id === 'steel-titan' ? .4 : .37, width: .31 },
   ];
+  const rearAxle = add(new THREE.CylinderGeometry(.075, .075, 1.34, 12), frameMaterial, 0, .325, .91);
+  rearAxle.rotation.z = Math.PI / 2;
+  for (const side of [-1, 1]) {
+    const bearing = add(new THREE.CylinderGeometry(.13, .13, .12, 12), METAL_MATERIAL, side * .48, .325, .91);
+    bearing.rotation.z = Math.PI / 2;
+  }
   for (const side of [-1, 1]) {
     for (const spec of tireSpecs) {
       const tire = add(new THREE.CylinderGeometry(spec.radius, spec.radius, spec.width, 18), darkMaterial, side * .59, spec.radius, spec.z);

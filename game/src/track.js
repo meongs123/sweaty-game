@@ -17,7 +17,7 @@ export const MAPS = {
     [105, 195], [15, 205], [-85, 190], [-160, 155], [-195, 105], [-187, 55],
     [-150, 18],
   ] },
-  4: { name: 'The Beach', theme: 'beach', difficulty: 'Easy', sky: 0x77c8df, fog: 680, ground: 0xd6bd79, waypoints: [
+  4: { name: 'The Farm', theme: 'farm', difficulty: 'Easy', sky: 0x8fc1d8, fog: 680, ground: 0x71824a, waypoints: [
     [-90, 0], [0, -8], [90, 4], [165, 38], [192, 92], [175, 145],
     [118, 182], [35, 192], [-55, 184], [-137, 162], [-187, 124],
     [-200, 72], [-170, 28], [-132, 5],
@@ -55,7 +55,7 @@ function createGroundTexture(theme) {
     arena: ['#416f3b', '#79a34d', '#315b35'],
     mountain: ['#484b45', '#777568', '#343a35'],
     city: ['#4b5058', '#74747a', '#292e39'],
-    beach: ['#c7a56b', '#f0d18b', '#a77e50'],
+    farm: ['#536b3d', '#8da35a', '#493f2c'],
   }[theme] || ['#416f3b', '#79a34d', '#315b35'];
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 256;
@@ -75,7 +75,7 @@ function createGroundTexture(theme) {
       context.strokeStyle = 'rgba(20,24,32,.35)'; context.lineWidth = 1;
       context.beginPath(); context.moveTo(x, y); context.lineTo(x + Math.random() * 12, y + Math.random() * 7); context.stroke();
     } else {
-      context.fillRect(x, y, theme === 'beach' ? 2.2 : 1.3, theme === 'mountain' ? 2.1 : 1.2);
+      context.fillRect(x, y, theme === 'farm' ? 2.2 : 1.3, theme === 'mountain' ? 2.1 : 1.2);
     }
   }
   const texture = new THREE.CanvasTexture(canvas);

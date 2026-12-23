@@ -1,6 +1,6 @@
 # Sweaty Game
 
-Sweaty Game is an original Three.js kart racer with four themed closed-loop tracks: The Arena, The Mountain, The City, and The Beach. Each map has its own sky, fog, lighting, ground palette, and trackside assets. Terrain and asphalt use tiled procedural color and bump textures; the City has emissive storefronts, while the Beach water animates with layered waves, fresnel, foam, and sun glints.
+Sweaty Game is an original Three.js kart racer with four themed closed-loop tracks: The Arena, The Mountain, The City, and The Farm. Each map has its own sky, fog, lighting, ground palette, and trackside assets. Terrain and asphalt use tiled procedural color and bump textures; the City has emissive storefronts, while the Farm features barns, silos, crop fields, and livestock.
 
 The racing scene includes continuous curbs, neon guardrails, chevrons, detailed scenery, chibi superhero drivers, sculpted character karts, item effects, collision feedback, speed-based FOV, wind streaks, and drift-release boost flames. Driving uses screen-space-correct steering and a 151 km/h top speed.
 
@@ -38,3 +38,7 @@ The source modules separate vehicle physics, spline track geometry, barrier cons
 | Trees / tents / lamps | 6–10 m / 4 m / 6 m |
 | Spectator | 1.7 m high |
 | Chase camera | 7 m behind, 2.6 m high |
+
+## Mountain map inspiration
+
+The Mountain’s canyon dust-bowl palette and landmark composition take broad visual inspiration from the CC BY reference by **amogusstrikesback2**. The scenery geometry and implementation are original; no reference meshes or assets were copied.
