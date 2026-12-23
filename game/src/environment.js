@@ -45,16 +45,35 @@ function setTransform(instances, index, position, scale, rotationY = 0) {
 function createSky(scene, track, mapId = 1) {
   const driftingClouds = [];
   const skyGeometry = new THREE.SphereGeometry(700, 36, 24);
+  const palettes = {
+    1: [0xf5a078, 0x78bfe9, 0x3984c4],
+    2: [0xe67868, 0x9b5485, 0x313e63],
+    3: [0x10152f, 0x1b2145, 0x080c22],
+    4: [0xf0a07a, 0x72c9eb, 0x368cc8],
+  }[mapId];
   const skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     fog: false,
     uniforms: {
-      uHorizon: { value: new THREE.Color(mapId === 2 ? 0xe67868 : mapId === 4 ? 0xf08a68 : 0xf07672) },
-      uMiddle: { value: new THREE.Color(mapId === 3 ? 0x8a557f : 0x9b5485) },
-      uZenith: { value: new THREE.Color(mapId === 2 ? 0x313e63 : 0x4e4c83) },
+      uHorizon: { value: new THREE.Color(palettes[0]) },
+      uMiddle: { value: new THREE.Color(palettes[1]) },
+      uZenith: { value: new THREE.Color(palettes[2]) },
     },
     vertexShader: `varying float vSkyHeight; void main(){ vSkyHeight=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uHorizon; uniform vec3 uMiddle; uniform vec3 uZenith; varying float vSkyHeight; void main(){ float h=smoothstep(-.18,.62,vSkyHeight); vec3 sky=mix(uHorizon,uMiddle,h); sky=mix(sky,uZenith,smoothstep(.28,1.0,vSkyHeight)); gl_FragColor=vec4(sky,1.0); }`,
+    fragmentShader: `
+      uniform vec3 uHorizon;
+      uniform vec3 uMiddle;
+      uniform vec3 uZenith;
+      varying float vSkyHeight;
+      void main() {
+        float h = smoothstep(-.18, .62, vSkyHeight);
+        vec3 sky = mix(uHorizon, uMiddle, h);
+        sky = mix(sky, uZenith, smoothstep(.28, 1.0, vSkyHeight));
+        gl_FragColor = vec4(sky, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
   });
   scene.add(new THREE.Mesh(skyGeometry, skyMaterial));
 
@@ -62,10 +81,29 @@ function createSky(scene, track, mapId = 1) {
     new THREE.SphereGeometry(18, 24, 16),
     new THREE.MeshBasicMaterial({ color: 0xffc06e }),
   );
-  sun.position.set(-150, 32, -310);
+  sun.position.set(-150, mapId === 3 ? 260 : mapId === 2 ? 52 : 120, -310);
+  sun.visible = mapId !== 3;
   scene.add(sun);
 
-  const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffaeae, emissive: 0x6b2e43, roughness: 1 });
+  if (mapId === 3) {
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(13, 20, 14), new THREE.MeshBasicMaterial({ color: 0xc8dcff }));
+    moon.position.set(-125, 155, -360); scene.add(moon);
+    const starPositions = new Float32Array(360 * 3);
+    for (let index = 0; index < 360; index++) {
+      const angle = Math.random() * Math.PI * 2;
+      starPositions[index * 3] = Math.cos(angle) * (210 + Math.random() * 350);
+      starPositions[index * 3 + 1] = 90 + Math.random() * 300;
+      starPositions[index * 3 + 2] = Math.sin(angle) * (210 + Math.random() * 350);
+    }
+    const starGeometry = new THREE.BufferGeometry(); starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    scene.add(new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xd8e7ff, size: 1.8, sizeAttenuation: false })));
+  }
+
+  const cloudMaterial = new THREE.MeshStandardMaterial({
+    color: mapId === 3 ? 0x515a78 : mapId === 2 ? 0xd68b9c : 0xffd3c7,
+    emissive: mapId === 3 ? 0x11172a : mapId === 2 ? 0x54263e : 0x62414a,
+    roughness: 1,
+  });
   const cloudGeometry = new THREE.SphereGeometry(1, 12, 8);
   for (let cloudIndex = 0; cloudIndex < 24; cloudIndex++) {
     const cloud = new THREE.Group();
@@ -83,6 +121,14 @@ function createSky(scene, track, mapId = 1) {
 
   const hillMaterial = new THREE.MeshStandardMaterial({ color: mapId === 2 ? 0x424750 : mapId === 4 ? 0x826c66 : 0x485069, roughness: 1 });
   const hillGeometry = new THREE.SphereGeometry(1, 18, 12);
+  const hillVertices = hillGeometry.attributes.position;
+  for (let vertex = 0; vertex < hillVertices.count; vertex++) {
+    const x = hillVertices.getX(vertex), y = hillVertices.getY(vertex), z = hillVertices.getZ(vertex);
+    const roughness = 1 + Math.sin(x * 14 + z * 11) * .035 + Math.cos(y * 17 + x * 8) * .025;
+    hillVertices.setXYZ(vertex, x * roughness, y * roughness, z * roughness);
+  }
+  hillVertices.needsUpdate = true;
+  hillGeometry.computeVertexNormals();
   let minimumHillClearance = Infinity;
   for (let hillIndex = 0; hillIndex < 18; hillIndex++) {
     const hill = new THREE.Mesh(hillGeometry, hillMaterial);
@@ -126,10 +172,20 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
   const canopyGeometry = mapId === 2
     ? new THREE.ConeGeometry(1, 2.1, 8)
     : new THREE.SphereGeometry(1, 10, 8);
+  const canopyPositions = canopyGeometry.attributes.position;
+  for (let vertex = 0; vertex < canopyPositions.count; vertex++) {
+    const x = canopyPositions.getX(vertex), y = canopyPositions.getY(vertex), z = canopyPositions.getZ(vertex);
+    const noise = 1 + Math.sin(x * 13.1 + z * 8.7 + y * 4.3) * .055;
+    canopyPositions.setXYZ(vertex, x * noise, y * noise, z * noise);
+  }
+  canopyPositions.needsUpdate = true;
+  canopyGeometry.computeVertexNormals();
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x80583c, roughness: 1 });
+  const branchMaterial = new THREE.MeshStandardMaterial({ color: 0x69452f, roughness: 1 });
   const canopyColors = mapId === 2 ? [0x234e50, 0x2b6260, 0x39736d] : [0x298350, 0x368f4d, 0x4b9a4c];
   const totalTrees = TREE_COUNT_PER_SIDE * 2;
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, totalTrees);
+  const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(.08, .15, 1.15, 6), branchMaterial, totalTrees * 2);
   const canopies = canopyColors.map(color => new THREE.InstancedMesh(
     canopyGeometry,
     new THREE.MeshStandardMaterial({ color, roughness: 1 }),
@@ -143,6 +199,14 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
     const size = .8 + (treeIndex % 5) * .09;
     const base = placeAtTrack(track, progress, lateral, 1.9 * size);
     setTransform(trunks, treeIndex, base, size);
+    for (let branch = 0; branch < 2; branch++) {
+      const transform = new THREE.Object3D();
+      transform.position.copy(base).add(new THREE.Vector3(branch ? .55 : -.55, .5 * size, 0));
+      transform.scale.setScalar(size);
+      transform.rotation.z = branch ? -.95 : .95;
+      transform.updateMatrix();
+      branches.setMatrixAt(treeIndex * 2 + branch, transform.matrix);
+    }
     registerAsset(assets, base, progress, .5 * size);
     for (let cluster = 0; cluster < 3; cluster++) {
       const offsetX = cluster === 0 ? -.75 : cluster === 1 ? .75 : 0;
@@ -152,7 +216,7 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
       registerAsset(assets, crown, progress, size * (cluster === 2 ? 1.55 : 1.3));
     }
   }
-  scene.add(trunks, ...canopies);
+  scene.add(trunks, branches, ...canopies);
 }
 
 function createStripedTents(scene, track, assets) {
@@ -494,12 +558,14 @@ function createBeachFeatures(scene, track, assets) {
   waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
   waterGeometry.setIndex(waterIndices);
   waterGeometry.computeVertexNormals();
-  const water = new THREE.Mesh(waterGeometry, new THREE.MeshStandardMaterial({
-    color: 0x25bfc9,
-    roughness: .27,
-    metalness: .08,
+  const waterUniforms = { uTime: { value: 0 } };
+  const water = new THREE.Mesh(waterGeometry, new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    uniforms: waterUniforms,
+    vertexShader: `uniform float uTime; varying vec2 vWaterXZ; varying float vWave; void main(){ vec3 p=position; vWaterXZ=p.xz; float a=sin(p.x*.075+p.z*.034+uTime*1.7); float b=sin(p.z*.11-p.x*.025-uTime*1.25); vWave=a*.55+b*.35; p.y += vWave*.12; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vWaterXZ; varying float vWave; float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} void main(){ vec3 deep=vec3(.025,.39,.51); vec3 light=vec3(.08,.83,.79); float bands=smoothstep(-.7,.65,vWave); float foam=smoothstep(.68,.94,vWave+sin(vWaterXZ.x*.2+uTime*2.0)*.12); float sparkle=step(.992,hash(floor(vWaterXZ*vec2(1.8,2.1)+uTime*.8)))*.35; vec3 color=mix(deep,light,bands); color=mix(color,vec3(.74,.98,1.0),foam*.55); color+=sparkle; gl_FragColor=vec4(color,1.0); }`,
   }));
+  water.userData.waterUniforms = waterUniforms;
   water.position.y = 0;
   scene.add(water);
 
@@ -602,6 +668,7 @@ function createBeachFeatures(scene, track, assets) {
     hut.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
     scene.add(hut); registerAsset(assets, hut, progress, 3.5);
   }
+  water.userData.waterUniforms = waterUniforms;
   return waves;
 }
 
@@ -632,16 +699,39 @@ function createMountainFeatures(scene, track, assets) {
   }
 }
 
+function createCityFacadeTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 512;
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 256, 512);
+  gradient.addColorStop(0, '#34475a'); gradient.addColorStop(1, '#172235');
+  context.fillStyle = gradient; context.fillRect(0, 0, 256, 512);
+  for (let row = 0; row < 12; row++) for (let col = 0; col < 6; col++) {
+    context.fillStyle = (row + col) % 4 === 0 ? '#ffce78' : (row * 3 + col) % 5 === 0 ? '#87eaff' : '#304b62';
+    context.fillRect(14 + col * 39, 12 + row * 41, 20, 26);
+    context.strokeStyle = '#111a29'; context.lineWidth = 3; context.strokeRect(12 + col * 39, 10 + row * 41, 24, 30);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 function createCityFeatures(scene, track, assets) {
   const colors = [0x487c91, 0xd27a5c, 0x80699a, 0x5f968a, 0xd2a14d];
+  const facade = createCityFacadeTexture();
   for (let index = 0; index < 54; index++) {
     const progress = safeProgress(index, 54);
     const side = index % 2 ? 1 : -1;
     const width = 9 + index % 4 * 2;
     const height = 22 + index % 6 * 5;
     const building = new THREE.Group();
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, 10), new THREE.MeshStandardMaterial({ color: colors[index % colors.length] }));
+    const towerMaterial = new THREE.MeshStandardMaterial({ map: facade, color: colors[index % colors.length], emissive: 0x182139, emissiveMap: facade, emissiveIntensity: .32, roughness: .62 });
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(width, height, 10), towerMaterial);
     tower.position.y = height / 2; building.add(tower);
+    const setback = new THREE.Mesh(new THREE.BoxGeometry(width * .72, 2.2, 8), towerMaterial);
+    setback.position.set(0, height + 1.1, 0); building.add(setback);
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(width * .8, .22, 8.4), new THREE.MeshStandardMaterial({ color: index % 2 ? 0x42ebff : 0xff4fbc, emissive: index % 2 ? 0x28bedb : 0xb72882, emissiveIntensity: 1.5 }));
+    roofTrim.position.y = height + 2.3; building.add(roofTrim);
     const windowMaterial = new THREE.MeshBasicMaterial({ color: index % 3 ? 0xffdf83 : 0x9ee9ed });
     for (let row = 0; row < Math.floor(height / 4); row++) for (const x of [-width * .27, 0, width * .27]) {
       const window = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, .08), windowMaterial);
@@ -727,7 +817,10 @@ export function createAmbientParticles(camera, mapId = 1) {
 export function animateEnvironment(environment, time) {
   for (const { arm, phase } of environment.wavingArms) arm.rotation.z = -.8 + Math.sin(time * 4 + phase) * .45;
   for (const [index, cloud] of environment.driftingClouds.entries()) cloud.position.x += .003 + (index % 3) * .001;
-  for (const [index, wave] of environment.beachWaves.entries()) wave.position.y = (index === 0 ? .15 : .17) + Math.sin(time * 2 + index * .7) * .12;
+  for (const [index, wave] of environment.beachWaves.entries()) {
+    if (index === 0 && wave.userData.waterUniforms) wave.userData.waterUniforms.uTime.value = time;
+    else wave.position.y = .17 + Math.sin(time * 2 + index * .7) * .04;
+  }
   if (environment.ambientParticles) {
     environment.ambientParticles.rotation.z = Math.sin(time * .2) * .025;
     environment.ambientParticles.position.y = Math.sin(time * .8) * .35;

@@ -37,11 +37,13 @@ renderer.setSize(innerWidth, innerHeight);
 document.querySelector('#world').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd87878, 140, Math.min(MAPS[selectedMap].fog, 470));
-scene.add(new THREE.HemisphereLight(0xffd0ca, 0x302c4c, 2.5));
-const sunlight = new THREE.DirectionalLight(0xff9a6e, 3.1);
-sunlight.position.set(-80, 38, -90);
-sunlight.castShadow = true;
+const nightCity = selectedMap === 3;
+const fogColor = nightCity ? 0x131b34 : selectedMap === 2 ? 0x9b778d : selectedMap === 4 ? 0x78bbd5 : 0x8dbdde;
+scene.fog = new THREE.Fog(fogColor, 140, Math.min(MAPS[selectedMap].fog, nightCity ? 360 : 470));
+scene.add(new THREE.HemisphereLight(nightCity ? 0x354879 : selectedMap === 2 ? 0xc2bdd1 : 0xd8eeff, nightCity ? 0x101628 : 0x534a54, nightCity ? .9 : selectedMap === 2 ? 1.7 : 2.35));
+const sunlight = new THREE.DirectionalLight(nightCity ? 0x7c91d2 : selectedMap === 2 ? 0xf09b91 : 0xffcfaa, nightCity ? .55 : 3.1);
+sunlight.position.set(-80, nightCity ? 100 : selectedMap === 2 ? 42 : 88, -90);
+sunlight.castShadow = !nightCity;
 sunlight.shadow.mapSize.set(1024, 1024);
 sunlight.shadow.camera.left = -80;
 sunlight.shadow.camera.right = 80;
