@@ -82,10 +82,10 @@ function createSky(scene, track, mapId = 1) {
   const driftingClouds = [];
   const skyGeometry = new THREE.SphereGeometry(700, 36, 24);
   const palettes = {
-    1: [0xf5a078, 0x78bfe9, 0x3984c4],
-    2: [0xe67868, 0x9b5485, 0x313e63],
-    3: [0x10152f, 0x1b2145, 0x080c22],
-    4: [0xf0a07a, 0x72c9eb, 0x368cc8],
+    1: [0x8dbdde, 0x78bfe9, 0x3984c4],
+    2: [0x9b778d, 0x9b5485, 0x313e63],
+    3: [0x131b34, 0x1b2145, 0x080c22],
+    4: [0x78bbd5, 0x72c9eb, 0x368cc8],
   }[mapId];
   const skyMaterial = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -220,14 +220,16 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
   const barkTexture = surfaceTexture('bark');
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, map: barkTexture, bumpMap: bumpClone(barkTexture), bumpScale: .12, roughness: 1 });
   const branchMaterial = new THREE.MeshStandardMaterial({ color: 0x69452f, roughness: 1 });
-  const canopyColors = mapId === 2 ? [0x234e50, 0x2b6260, 0x39736d] : [0x298350, 0x368f4d, 0x4b9a4c];
+  const canopyColors = mapId === 2
+    ? [0x193c3c, 0x234e50, 0x2b6260, 0x39736d]
+    : [0x236b43, 0x298350, 0x368f4d, 0x4b9a4c];
   const foliageTexture = surfaceTexture('foliage');
   const totalTrees = TREE_COUNT_PER_SIDE * 2;
   const trunks = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, totalTrees);
   const branches = new THREE.InstancedMesh(new THREE.CylinderGeometry(.08, .15, 1.15, 6), branchMaterial, totalTrees * 2);
   const canopies = canopyColors.map(color => new THREE.InstancedMesh(
     canopyGeometry,
-    new THREE.MeshStandardMaterial({ color, map: foliageTexture, bumpMap: bumpClone(foliageTexture), bumpScale: .08, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color, map: foliageTexture, bumpMap: bumpClone(foliageTexture), bumpScale: .08, roughness: 1, flatShading: true }),
     totalTrees,
   ));
 
@@ -247,12 +249,16 @@ function createTreeInstances(scene, track, assets, mapId = 1) {
       branches.setMatrixAt(treeIndex * 2 + branch, transform.matrix);
     }
     registerAsset(assets, base, progress, .5 * size);
-    for (let cluster = 0; cluster < 3; cluster++) {
-      const offsetX = cluster === 0 ? -.75 : cluster === 1 ? .75 : 0;
-      const offsetY = cluster === 2 ? 4.8 : 3.7;
+    for (let cluster = 0; cluster < 4; cluster++) {
+      const offsets = [-.82, .82, -.25, .28];
+      const offsetX = offsets[cluster];
+      const offsetY = cluster > 1 ? 4.65 : 3.65;
       const crown = base.clone().add(new THREE.Vector3(offsetX * size, offsetY * size, 0));
-      setTransform(canopies[cluster], treeIndex, crown, size * (cluster === 2 ? 1.55 : 1.3));
-      registerAsset(assets, crown, progress, size * (cluster === 2 ? 1.55 : 1.3));
+      const clusterScale = size * (cluster === 2 ? 1.48 : cluster === 3 ? 1.4 : 1.28);
+      setTransform(canopies[cluster], treeIndex, crown, clusterScale);
+      const variation = .88 + (treeIndex % 5) * .035;
+      canopies[cluster].setColorAt(treeIndex, new THREE.Color().setHSL(.28 + (treeIndex % 3) * .012, .46, variation * .42));
+      registerAsset(assets, crown, progress, clusterScale);
     }
   }
   scene.add(trunks, branches, ...canopies);
@@ -597,12 +603,73 @@ function createBeachFeatures(scene, track, assets) {
   waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3));
   waterGeometry.setIndex(waterIndices);
   waterGeometry.computeVertexNormals();
-  const waterUniforms = { uTime: { value: 0 } };
+  const waterUniforms = {
+    uTime: { value: 0 },
+    uDeepColor: { value: new THREE.Color(0x056481) },
+    uShallowColor: { value: new THREE.Color(0x2edbc5) },
+    uSunDirection: { value: new THREE.Vector3(-.42, .78, -.46).normalize() },
+  };
   const water = new THREE.Mesh(waterGeometry, new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: waterUniforms,
-    vertexShader: `uniform float uTime; varying vec2 vWaterXZ; varying float vWave; void main(){ vec3 p=position; vWaterXZ=p.xz; float a=sin(p.x*.075+p.z*.034+uTime*1.7); float b=sin(p.z*.11-p.x*.025-uTime*1.25); vWave=a*.55+b*.35; p.y += vWave*.12; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`,
-    fragmentShader: `uniform float uTime; varying vec2 vWaterXZ; varying float vWave; float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} void main(){ vec3 deep=vec3(.025,.39,.51); vec3 light=vec3(.08,.83,.79); float bands=smoothstep(-.7,.65,vWave); float foam=smoothstep(.68,.94,vWave+sin(vWaterXZ.x*.2+uTime*2.0)*.12); float sparkle=step(.992,hash(floor(vWaterXZ*vec2(1.8,2.1)+uTime*.8)))*.35; vec3 color=mix(deep,light,bands); color=mix(color,vec3(.74,.98,1.0),foam*.55); color+=sparkle; gl_FragColor=vec4(color,1.0); }`,
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vWaterXZ;
+      varying float vWave;
+      varying vec3 vWaterViewPosition;
+      varying vec3 vWaveNormal;
+      varying vec3 vSunDirectionView;
+      void main() {
+        vec3 p = position;
+        vWaterXZ = p.xz;
+        float phaseA = p.x * .075 + p.z * .034 + uTime * 1.7;
+        float phaseB = p.z * .11 - p.x * .025 - uTime * 1.25;
+        float phaseC = p.x * .16 - p.z * .09 + uTime * .72;
+        float waveA = sin(phaseA);
+        float waveB = sin(phaseB);
+        float waveC = sin(phaseC);
+        vWave = waveA * .48 + waveB * .32 + waveC * .20;
+        p.y += vWave * .14;
+        vec3 slope = vec3(
+          cos(phaseA) * .075 * .48 - cos(phaseB) * .025 * .32 + cos(phaseC) * .16 * .20,
+          1.0,
+          cos(phaseA) * .034 * .48 + cos(phaseB) * .11 * .32 - cos(phaseC) * .09 * .20
+        );
+        vWaveNormal = normalize(normalMatrix * normalize(slope));
+        vSunDirectionView = normalize(mat3(viewMatrix) * uSunDirection);
+        vec4 viewPosition = modelViewMatrix * vec4(p, 1.0);
+        vWaterViewPosition = viewPosition.xyz;
+        gl_Position = projectionMatrix * viewPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uDeepColor;
+      uniform vec3 uShallowColor;
+      uniform vec3 uSunDirection;
+      varying vec2 vWaterXZ;
+      varying float vWave;
+      varying vec3 vWaterViewPosition;
+      varying vec3 vWaveNormal;
+      varying vec3 vSunDirectionView;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec2 uv = vWaterXZ * .045;
+        float normalA = sin(uv.x * 5.0 + uv.y * 2.0 + uTime * 1.4);
+        float normalB = cos(uv.y * 6.0 - uv.x * 3.0 - uTime * 1.05);
+        vec3 normal = normalize(vWaveNormal + vec3(normalA * .14, 0.0, normalB * .14));
+        vec3 viewDirection = normalize(-vWaterViewPosition);
+        float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 3.0);
+        float sunSpecular = pow(max(dot(reflect(-normalize(vSunDirectionView), normal), viewDirection), 0.0), 42.0);
+        float waveLight = smoothstep(-.7, .7, vWave + normalA * .12);
+        float foam = smoothstep(.62, .9, vWave + sin(vWaterXZ.x * .2 + uTime * 2.0) * .12);
+        float sparkle = step(.993, hash(floor(vWaterXZ * vec2(1.8, 2.1) + uTime * .8))) * .32;
+        vec3 color = mix(uDeepColor, uShallowColor, waveLight);
+        color = mix(color, vec3(.75, .98, 1.0), fresnel * .48 + foam * .58);
+        color += vec3(1.0, .88, .67) * sunSpecular * .8 + sparkle;
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
   }));
   water.userData.waterUniforms = waterUniforms;
   water.position.y = 0;
@@ -638,7 +705,15 @@ function createBeachFeatures(scene, track, assets) {
   const waves = [water, foam];
 
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x98643d });
-  const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x27965b });
+  const frondCanvas = document.createElement('canvas'); frondCanvas.width = 64; frondCanvas.height = 256;
+  const frondContext = frondCanvas.getContext('2d');
+  const frondGradient = frondContext.createLinearGradient(0, 0, 64, 256);
+  frondGradient.addColorStop(0, '#50bc68'); frondGradient.addColorStop(1, '#126245');
+  frondContext.fillStyle = frondGradient;
+  frondContext.beginPath(); frondContext.moveTo(32, 0); frondContext.quadraticCurveTo(8, 95, 1, 244); frondContext.quadraticCurveTo(30, 220, 63, 244); frondContext.quadraticCurveTo(56, 92, 32, 0); frondContext.fill();
+  frondContext.strokeStyle = '#a4df74'; frondContext.lineWidth = 3; frondContext.beginPath(); frondContext.moveTo(32, 12); frondContext.lineTo(32, 235); frondContext.stroke();
+  const frondTexture = new THREE.CanvasTexture(frondCanvas); frondTexture.colorSpace = THREE.SRGBColorSpace;
+  const frondMaterial = new THREE.MeshStandardMaterial({ map: frondTexture, transparent: true, alphaTest: .18, side: THREE.DoubleSide, roughness: .7 });
   for (let index = 0; index < 22; index++) {
     const progress = safeProgress(index, 22);
     const side = index % 2 ? 1 : -1;
@@ -649,10 +724,11 @@ function createBeachFeatures(scene, track, assets) {
     const crown = new THREE.Group();
     crown.position.copy(base).add(new THREE.Vector3(0, 3.2, 0));
     for (let frond = 0; frond < 6; frond++) {
-      const leaf = new THREE.Mesh(new THREE.ConeGeometry(.35, 3.2, 5), leafMaterial);
-      leaf.rotation.z = Math.PI / 2;
-      leaf.rotation.y = frond * Math.PI / 3;
-      leaf.position.y = -.5;
+      const leaf = new THREE.Mesh(new THREE.PlaneGeometry(.85, 3.3), frondMaterial);
+      const angle = frond * Math.PI / 3;
+      leaf.rotation.z = -Math.PI / 2 + Math.sin(angle) * .62;
+      leaf.rotation.y = angle;
+      leaf.position.set(Math.cos(angle) * .55, -.15, Math.sin(angle) * .55);
       crown.add(leaf);
     }
     scene.add(crown);
@@ -767,6 +843,30 @@ function createCityFacadeTexture() {
 
 function createCityFeatures(scene, track, assets) {
   const colors = [0x487c91, 0xd27a5c, 0x80699a, 0x5f968a, 0xd2a14d];
+  const shopNames = ['NOVA MART', 'NIGHT CAFE', 'COMET SHOP'];
+  const shopSignTextures = shopNames.map((name, index) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 112;
+    const context = canvas.getContext('2d');
+    context.fillStyle = ['#13263d', '#3d1835', '#173a38'][index];
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = ['#51efff', '#ff60c5', '#ffe36e'][index];
+    context.lineWidth = 9;
+    context.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+    context.fillStyle = '#fff8e8';
+    context.font = 'bold 45px system-ui';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(name, canvas.width / 2, canvas.height / 2 + 2);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    return texture;
+  });
+  const doorFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x101a26, roughness: .58 });
+  const doorGlassMaterial = new THREE.MeshStandardMaterial({ color: 0x24465c, emissive: 0x15334a, emissiveIntensity: .45, metalness: .25, roughness: .25 });
+  const signMaterials = shopSignTextures.map(texture => new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   const facade = createCityFacadeTexture();
   const facadeBump = bumpClone(facade);
   for (let index = 0; index < 54; index++) {
@@ -789,6 +889,18 @@ function createCityFeatures(scene, track, assets) {
     }
     const awning = new THREE.Mesh(new THREE.BoxGeometry(width + 1, .5, 2), new THREE.MeshStandardMaterial({ color: [0xff6657, 0xffd456, 0x46c8c0][index % 3] }));
     awning.position.set(0, 4, 5.7); building.add(awning);
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.8, .2), doorFrameMaterial);
+    doorFrame.position.set(0, 1.45, 5.1);
+    building.add(doorFrame);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.28, 2.45, .08), doorGlassMaterial);
+    doorGlass.position.set(0, 1.45, 5.22);
+    building.add(doorGlass);
+    const handle = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd77c, metalness: .75, roughness: .22 }));
+    handle.position.set(.42, 1.42, 5.28);
+    building.add(handle);
+    const shopSign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.62), signMaterials[index % signMaterials.length]);
+    shopSign.position.set(0, 6.15, 5.14);
+    building.add(shopSign);
     building.position.copy(placeAtTrack(track, progress, side * (27 + index % 3 * 3)));
     building.rotation.y = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);
     scene.add(building); registerAsset(assets, building, progress, width * .65);

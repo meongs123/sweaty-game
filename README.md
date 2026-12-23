@@ -1,6 +1,8 @@
 # Sweaty Game
 
-Sweaty Game is a Three.js kart-driving foundation. Stage 1 focuses on a closed spline road with continuous curbs, guardrails, tire stacks, chevron signs, and an original trackside environment with trees, tents, grandstand, lamps, clouds, hills, and container stacks. It also has a single layered kart, chase camera, collision response, screen-space-correct steering, 151 km/h top speed, speed-based FOV, wind streaks, and drift-release boost flames.
+Sweaty Game is an original Three.js kart racer with four themed closed-loop tracks: The Arena, The Mountain, The City, and The Beach. Each map has its own sky, fog, lighting, ground palette, and trackside assets. Terrain and asphalt use tiled procedural color and bump textures; the City has emissive storefronts, while the Beach water animates with layered waves, fresnel, foam, and sun glints.
+
+The racing scene includes continuous curbs, neon guardrails, chevrons, detailed scenery, chibi superhero drivers, sculpted character karts, item effects, collision feedback, speed-based FOV, wind streaks, and drift-release boost flames. Driving uses screen-space-correct steering and a 151 km/h top speed.
 
 ## Run
 
@@ -19,7 +21,7 @@ Open `?test=right` or `?test=left` to run a two-second steering test and freeze 
 
 ## Foundation
 
-The source modules separate vehicle physics, spline track geometry, barrier construction, kart construction, chase camera, and the main loop. The track uses a closed Catmull–Rom spline with a dark ribbon road, curbs, grass, and a sunset sky.
+The source modules separate vehicle physics, spline track geometry, barrier construction, environment assets, kart construction, chase camera, items, HUD, and the main loop. Each track uses a closed Catmull–Rom spline with a 14 m asphalt ribbon, markings, curbs, and guardrails. Add `?shot=1` through `?shot=4` to stage frozen race frames; combine with `?map=1` through `?map=4` to stage any map.
 
 ## Meter scale
 
