@@ -9,7 +9,7 @@ export const VEHICLE_CONFIG = {
   minimumSteeringSpeed: 0.42,
 };
 
-export function createVehicle() {
+export function createVehicle(stats = null) {
   return {
     position: { x: 0, z: 0 },
     heading: 0,
@@ -22,6 +22,7 @@ export function createVehicle() {
     yawSpin: 0,
     screenShake: 0,
     barrierCooldown: 0,
+    stats,
   };
 }
 
@@ -44,7 +45,7 @@ export function stepVehicle(vehicle, input, deltaTime) {
   vehicle.steerInput += (input.steer - vehicle.steerInput) * Math.min(1, deltaTime * 7);
 
   if (input.throttle) {
-    vehicle.speed += (vehicle.speed < 0 ? config.brakeAcceleration : config.acceleration) * deltaTime;
+    vehicle.speed += (vehicle.speed < 0 ? config.brakeAcceleration : config.acceleration * (vehicle.stats?.accel || 1)) * deltaTime;
   }
   if (input.brake) {
     const deceleration = (vehicle.speed > 0 ? config.brakeAcceleration : config.reverseAcceleration) * deltaTime;
@@ -68,10 +69,10 @@ export function stepVehicle(vehicle, input, deltaTime) {
   if (!input.throttle && !input.brake) {
     vehicle.speed -= Math.sign(vehicle.speed) * config.rollingFriction * deltaTime;
   }
-  const speedLimit = config.maximumSpeed + (vehicle.boost > 0 ? 6 : 0);
+  const speedLimit = config.maximumSpeed * (vehicle.stats?.speed || 1) + (vehicle.boost > 0 ? 6 * (vehicle.stats?.boost || 1) : 0);
   vehicle.speed = Math.max(-12, Math.min(speedLimit, vehicle.speed));
 
-  const steeringAuthority = Math.max(config.minimumSteeringSpeed, Math.abs(vehicle.speed) / config.maximumSpeed);
+  const steeringAuthority = Math.max(config.minimumSteeringSpeed, Math.abs(vehicle.speed) / config.maximumSpeed) * (vehicle.stats?.handling || 1);
   vehicle.heading -= vehicle.steerInput * config.steeringRate * steeringAuthority * deltaTime * Math.sign(vehicle.speed || 1);
   vehicle.heading += vehicle.yawSpin * deltaTime;
 

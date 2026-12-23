@@ -2,12 +2,12 @@ import * as THREE from 'three';
 
 // Meter scale audit: chassis 2.2 m long × 1.4 m wide; rear tires Ø0.55 m,
 // front tires Ø0.45 m; driver head Ø0.28 m with a Ø0.36 m helmet.
-export function createKart(colors = {}) {
+export function createKart(character = {}) {
   const root = new THREE.Group();
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: colors.body ?? 0xf34d3d, roughness: .48 });
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: character.body ?? 0xf34d3d, roughness: .48 });
   const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
-  const suitMaterial = new THREE.MeshStandardMaterial({ color: colors.suit ?? 0x27d7c5 });
-  const helmetMaterial = new THREE.MeshStandardMaterial({ color: colors.helmet ?? 0xffd948, roughness: .35 });
+  const suitMaterial = new THREE.MeshStandardMaterial({ color: character.suit ?? 0x27d7c5 });
+  const helmetMaterial = new THREE.MeshStandardMaterial({ color: character.helmet ?? 0xffd948, roughness: .35 });
   const faceMaterial = new THREE.MeshStandardMaterial({ color: 0xf2b889 });
   const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2d1 });
   const shadow = new THREE.Mesh(
@@ -48,6 +48,41 @@ export function createKart(colors = {}) {
   add(new THREE.SphereGeometry(.14, 14, 10), faceMaterial, 0, 1.27, -.11);
   add(new THREE.SphereGeometry(.18, 16, 12), helmetMaterial, 0, 1.37, -.1);
   add(new THREE.BoxGeometry(.09, .34, .3), trimMaterial, 0, 1.37, -.1);
+
+  const emblemColors = { star: 0xffed70, moon: 0xb7d4e8, bolt: 0xffe44d, sun: 0xffd15d, trident: 0x6ce6d8, ring: 0x59ffc0, shield: 0xf5f3e9, paw: 0xd6a9ff };
+  const emblemMaterial = new THREE.MeshStandardMaterial({ color: emblemColors[character.emblem] || 0xfff2d1, emissive: character.emblem === 'ring' ? 0x1d8b55 : 0x000000 });
+  const emblemGeometry = character.emblem === 'ring'
+    ? new THREE.TorusGeometry(.17, .045, 6, 12)
+    : character.emblem === 'bolt'
+      ? new THREE.ConeGeometry(.13, .38, 4)
+      : character.emblem === 'shield'
+        ? new THREE.ConeGeometry(.2, .36, 5)
+        : new THREE.SphereGeometry(.14, 8, 6);
+  const emblem = add(emblemGeometry, emblemMaterial, 0, .88, -.29);
+  if (character.emblem === 'bolt') emblem.rotation.z = -.35;
+  if (character.emblem === 'ring') emblem.rotation.x = Math.PI / 2;
+
+  if (character.cape) {
+    const capeShape = new THREE.Shape();
+    capeShape.moveTo(-.2, .95); capeShape.lineTo(.2, .95); capeShape.lineTo(.62, .18); capeShape.lineTo(-.62, .18); capeShape.closePath();
+    const cape = new THREE.Mesh(new THREE.ShapeGeometry(capeShape), new THREE.MeshStandardMaterial({ color: character.cape, side: THREE.DoubleSide }));
+    cape.position.set(0, 0, .42); cape.rotation.x = .08; root.add(cape);
+  }
+  if (character.silhouette === 'ears') {
+    for (const side of [-1, 1]) {
+      const ear = add(new THREE.ConeGeometry(.12, .4, 5), helmetMaterial, side * .14, 1.63, -.08);
+      ear.rotation.z = side * -.22;
+    }
+  }
+  if (character.silhouette === 'tiara') {
+    const tiara = add(new THREE.BoxGeometry(.36, .08, .12), trimMaterial, 0, 1.53, -.12);
+    tiara.rotation.z = -.08;
+  }
+  if (character.silhouette === 'crest') add(new THREE.ConeGeometry(.12, .55, 5), trimMaterial, 0, 1.68, -.04);
+  if (character.silhouette === 'glow') add(new THREE.TorusGeometry(.24, .035, 6, 14), emblemMaterial, 0, 1.37, -.1).rotation.x = Math.PI / 2;
+  if (character.silhouette === 'armor') {
+    for (const side of [-1, 1]) add(new THREE.SphereGeometry(.14, 8, 6), trimMaterial, side * .32, 1.17, -.1);
+  }
 
   add(new THREE.BoxGeometry(1.35, .12, .22), bodyMaterial, 0, .98, .88);
   for (const side of [-1, 1]) add(new THREE.BoxGeometry(.08, .42, .08), darkMaterial, side * .5, .78, .82);

@@ -5,6 +5,7 @@ import { createTrack, MAPS } from './track.js';
 import { animateEnvironment, createEnvironment } from './environment.js';
 import { createBarriers } from './barriers.js';
 import { createRaceItems, updateRaceItems, collectItem } from './items.js';
+import { CHARACTERS, characterById } from './characters.js';
 import {
   createVehicle,
   forwardVector,
@@ -22,6 +23,8 @@ const demo = query.has('demo');
 const shot = Number(query.get('shot') || 0);
 let selectedMap = Math.max(1, Math.min(4, Number(query.get('map') || 1)));
 let titleActive = !query.has('map') && !demo && !shot && !selfTest && !testDirection;
+let characterSelectActive = query.has('map') && !query.has('character') && !demo && !shot && !selfTest && !testDirection;
+let selectedCharacter = characterById(query.get('character'));
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.shadowMap.enabled = false;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -40,19 +43,20 @@ const track = createTrack(scene, selectedMap);
 const environment = createEnvironment(scene, track, selectedMap);
 createBarriers(scene, track);
 const raceItems = createRaceItems(scene, track);
-const vehicle = createVehicle();
+const vehicle = createVehicle(selectedCharacter.stats);
 const initialPoint = track.point(0);
 const initialTangent = track.tangent(0);
 vehicle.position.x = initialPoint.x;
 vehicle.position.z = initialPoint.z;
 vehicle.heading = Math.atan2(initialTangent.x, initialTangent.z);
 
-const kart = createKart();
+const kart = createKart(selectedCharacter);
 scene.add(kart);
-const driverNames = ['Riva', 'Sol', 'Nova', 'Pip', 'Cleo', 'Finn', 'Tavi'];
-const botColors = [0x48c6ef, 0xff8b38, 0x9a72ed, 0x53ce78, 0xf15c9d, 0x4d75dc, 0xf0c843];
-const bots = driverNames.map((name, index) => {
-  const botVehicle = createVehicle();
+const botCharacters = CHARACTERS.filter(character => character.id !== selectedCharacter.id);
+const botColors = botCharacters.map(character => character.body);
+const bots = botCharacters.map((character, index) => {
+  const name = character.name;
+  const botVehicle = createVehicle(character.stats);
   const progress = (1 - (index + 1) * .002) % 1;
   const lane = index % 2 ? 2.2 : -2.2;
   const point = track.point(progress).addScaledVector(track.side(progress), lane);
@@ -60,7 +64,7 @@ const bots = driverNames.map((name, index) => {
   botVehicle.position.x = point.x;
   botVehicle.position.z = point.z;
   botVehicle.heading = Math.atan2(tangent.x, tangent.z);
-  const botKart = createKart({ body: botColors[index], suit: botColors[(index + 2) % botColors.length], helmet: botColors[(index + 4) % botColors.length] });
+  const botKart = createKart(character);
   scene.add(botKart);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeLabel(name), transparent: true, depthTest: false }));
   label.scale.set(1.2, .3, 1);
@@ -88,7 +92,7 @@ let slipstreamCharge = 0;
 const keys = new Set();
 let frozen = Boolean(shot);
 let countdown = demo ? 0 : 3;
-let raceStarted = !titleActive;
+let raceStarted = !titleActive && !characterSelectActive;
 let raceFinished = false;
 let raceTime = 0;
 let lastProgress = 0;
@@ -99,6 +103,8 @@ let testStart = { x: vehicle.position.x, z: vehicle.position.z };
 let testStartHeading = vehicle.heading;
 const titleScreen = document.querySelector('#titleScreen');
 if (!titleActive) titleScreen.style.display = 'none';
+const characterScreen = document.querySelector('#characterScreen');
+if (characterSelectActive) characterScreen.style.display = 'block';
 function startMap(mapId) {
   const destination = new URL(location.href);
   destination.search = `?map=${mapId}`;
@@ -123,6 +129,28 @@ for (const [mapId, map] of Object.entries(MAPS)) {
   });
   card.addEventListener('click', () => startMap(Number(mapId)));
   document.querySelector('#mapCards').appendChild(card);
+}
+for (const [index, character] of CHARACTERS.entries()) {
+  const card = document.createElement('button');
+  card.className = `characterCard${character.id === selectedCharacter.id ? ' selected' : ''}`;
+  const stats = character.stats;
+  card.innerHTML = `<canvas width="380" height="180"></canvas><strong>${index + 1}. ${character.name}</strong><div class="stats">Speed ${Math.round(stats.speed * 100)}% · Accel ${Math.round(stats.accel * 100)}%<br>Handling ${Math.round(stats.handling * 100)}% · Boost ${Math.round(stats.boost * 100)}%</div>`;
+  const canvas = card.querySelector('canvas'); const context = canvas.getContext('2d');
+  context.fillStyle = `#${character.body.toString(16).padStart(6, '0')}`;
+  context.beginPath(); context.moveTo(190, 35); context.lineTo(145, 150); context.lineTo(235, 150); context.fill();
+  context.fillStyle = `#${character.suit.toString(16).padStart(6, '0')}`;
+  context.beginPath(); context.ellipse(190, 105, 29, 39, 0, 0, Math.PI * 2); context.fill();
+  context.fillStyle = `#${character.helmet.toString(16).padStart(6, '0')}`;
+  context.beginPath(); context.arc(190, 55, 25, 0, Math.PI * 2); context.fill();
+  if (character.silhouette === 'ears') { context.beginPath(); context.moveTo(171, 40); context.lineTo(176, 14); context.lineTo(187, 38); context.moveTo(193, 38); context.lineTo(205, 14); context.lineTo(209, 40); context.fill(); }
+  context.fillStyle = '#fff4d0'; context.font = 'bold 20px system-ui'; context.textAlign = 'center'; context.fillText(character.emblem.toUpperCase(), 190, 166);
+  card.addEventListener('mouseenter', () => { selectedCharacter = character; document.querySelectorAll('.characterCard').forEach((entry, i) => entry.classList.toggle('selected', i === index)); });
+  card.addEventListener('focus', () => { selectedCharacter = character; document.querySelectorAll('.characterCard').forEach((entry, i) => entry.classList.toggle('selected', i === index)); });
+  card.addEventListener('click', () => startCharacter(character));
+  document.querySelector('#characterCards').appendChild(card);
+}
+function startCharacter(character) {
+  location.assign(`${location.pathname}?map=${selectedMap}&character=${character.id}`);
 }
 updateChaseCamera(camera, vehicle, 1 / 60, true);
 let initialCameraRight = cameraRightFromWorldMatrix(camera);
@@ -312,7 +340,7 @@ function spawnImpactParticles(position, color) {
 function update(deltaTime) {
   updateRaceItems(raceItems, deltaTime, raceTime);
   raceTime += raceStarted ? deltaTime : 0;
-  if (!titleActive && !raceStarted && !raceFinished) {
+  if (!titleActive && !characterSelectActive && !raceStarted && !raceFinished) {
     countdown -= deltaTime;
     document.querySelector('#hudCount').textContent = countdown > 0 ? String(Math.ceil(countdown)) : 'GO!';
     if (countdown <= -.65) {
@@ -508,6 +536,11 @@ function frame() {
 
 window.addEventListener('keydown', event => {
   if (event.code === 'KeyR') { location.reload(); return; }
+  if (characterSelectActive && /^Digit[1-8]$/.test(event.code)) {
+    const character = CHARACTERS[Number(event.code.slice(-1)) - 1];
+    startCharacter(character);
+    return;
+  }
   if (event.code === 'Space' && playerItem && raceStarted && !shot) {
     useItem(vehicle, playerItem, true);
     playerItem = null;
@@ -520,6 +553,7 @@ window.addEventListener('keydown', event => {
     startMap(selectedMap);
   }
   if (titleActive && event.code === 'Enter') { startMap(selectedMap); return; }
+  if (characterSelectActive && event.code === 'Enter') { startCharacter(selectedCharacter); return; }
   keys.add(event.code);
 });
 document.querySelector('#hudItem').addEventListener('click', () => {
