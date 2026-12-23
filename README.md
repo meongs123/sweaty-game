@@ -42,3 +42,7 @@ The source modules separate vehicle physics, spline track geometry, barrier cons
 ## Mountain map inspiration
 
 The Mountain’s canyon dust-bowl palette and landmark composition take broad visual inspiration from the CC BY reference by **amogusstrikesback2**. The scenery geometry and implementation are original; no reference meshes or assets were copied.
+
+[![make.fun](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
+[![rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/meongs123/sweaty-game/rank.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
+[![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/meongs123/sweaty-game/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
