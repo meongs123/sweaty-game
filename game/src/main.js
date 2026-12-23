@@ -295,7 +295,9 @@ function playGameTone(frequency, duration = .16) {
 
 function feed(message) {
   document.querySelector('#hudTop').textContent = message;
-  document.querySelector('#hudCount').textContent = message;
+  const banner = document.querySelector('#hudCount');
+  banner.textContent = message;
+  banner.style.opacity = '1';
   eventBannerTimer = .9;
 }
 
@@ -347,7 +349,10 @@ function spawnImpactParticles(position, color) {
 function update(deltaTime) {
   if (eventBannerTimer > 0) {
     eventBannerTimer -= deltaTime;
-    if (eventBannerTimer <= 0 && raceStarted) document.querySelector('#hudCount').textContent = '';
+    if (eventBannerTimer <= 0 && raceStarted) {
+      document.querySelector('#hudCount').textContent = '';
+      document.querySelector('#hudCount').style.opacity = '0';
+    }
   }
   updateRaceItems(raceItems, deltaTime, raceTime);
   raceTime += raceStarted ? deltaTime : 0;

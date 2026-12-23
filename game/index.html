@@ -9,14 +9,14 @@
     html, body, #world { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     body { background: #df987b; font-family: system-ui, sans-serif; }
     canvas { display: block; }
-    #readout { position: fixed; z-index: 4; left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 16px; border: 1px solid #51eeff; border-radius: 10px; background: #101322df; color: #7ff6ff; box-shadow: 0 0 16px #14d9ff99, inset 0 0 12px #6a45b833; font-size: clamp(18px, 3vw, 28px); font-weight: 950; white-space: nowrap; }
+    #readout { position: fixed; z-index: 4; left: 50%; top: 8px; transform: translateX(-50%); padding: 4px 9px; border: 1px solid #51eeff; border-radius: 8px; background: #101322df; color: #7ff6ff; box-shadow: 0 0 10px #14d9ff77, inset 0 0 8px #6a45b833; font-size: 15px; font-weight: 900; white-space: nowrap; }
     .hud { position: fixed; z-index: 4; color: #fff7e9; font-weight: 850; text-shadow: 0 2px 4px #101522; pointer-events: none; }
-    #hudItem { right: 14px; top: 14px; min-width: 94px; padding: 9px 12px; border: 1px solid #ff4cc9; border-radius: 10px; background: #171323e8; box-shadow: 0 0 14px #ff32ba88; color: #ffd4f4; font-size: 16px; pointer-events: auto; cursor: pointer; }
-    #hudMap { left: 14px; bottom: 14px; width: 145px; height: 105px; border: 1px solid #52ecff; border-radius: 10px; background: #101322e8; box-shadow: 0 0 12px #1adfff77; }
-    #hudTop { right: 14px; bottom: 14px; width: 190px; min-height: 72px; padding: 10px; border: 1px solid #ff52c7; border-radius: 10px; background: #151222e8; box-shadow: 0 0 12px #f336b477; color: #ffb5e6; font-size: 13px; }
-    #hudRace { left: 14px; top: 14px; padding: 9px 12px; border: 1px solid #ffd267; border-radius: 10px; background: #171323e8; box-shadow: 0 0 12px #ffad4f66; color: #ffe0a0; font-size: 14px; line-height: 1.4; }
-    #hudPosition { left: 18px; top: 72px; color: #ffdf75; font-size: clamp(24px, 4vw, 38px); }
-    #hudCount { left: 50%; top: 47%; transform: translate(-50%, -50%); padding: 10px 18px; border: 1px solid #ff74ce; border-radius: 12px; background: #111321d9; box-shadow: 0 0 18px #ff36bf99; color: #fff4fa; font-size: clamp(34px, 8vw, 76px); }
+    #hudItem { right: 8px; top: 8px; min-width: 70px; padding: 5px 8px; border: 1px solid #ff4cc9; border-radius: 7px; background: #171323e8; box-shadow: 0 0 8px #ff32ba66; color: #ffd4f4; font-size: 11px; pointer-events: auto; cursor: pointer; }
+    #hudMap { left: 8px; bottom: 8px; width: 110px; height: 80px; border: 1px solid #52ecff; border-radius: 7px; background: #101322e8; box-shadow: 0 0 8px #1adfff66; }
+    #hudTop { right: 8px; bottom: 8px; width: 132px; max-height: 48px; overflow: hidden; padding: 6px 7px; border: 1px solid #ff52c7; border-radius: 7px; background: #151222e8; box-shadow: 0 0 8px #f336b466; color: #ffb5e6; font-size: 11px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+    #hudRace { left: 8px; top: 8px; padding: 5px 8px; border: 1px solid #ffd267; border-radius: 7px; background: #171323e8; box-shadow: 0 0 8px #ffad4f55; color: #ffe0a0; font-size: 11px; line-height: 1.3; }
+    #hudPosition { left: 10px; top: 45px; color: #ffdf75; font-size: 20px; }
+    #hudCount { left: 50%; top: 42px; transform: translateX(-50%); width: min(40vw, 300px); overflow: hidden; padding: 4px 9px; border: 1px solid #ff74ce; border-radius: 8px; background: #111321df; box-shadow: 0 0 9px #ff36bf66; color: #fff4fa; font-size: 14px; line-height: 1.2; text-align: center; white-space: nowrap; text-overflow: ellipsis; transition: opacity .25s ease; }
     #titleScreen { position: fixed; inset: 0; z-index: 8; display: grid; place-content: center; gap: 18px; padding: 24px; background: #102238d9; color: #fff4d0; text-align: center; }
     #titleScreen h1 { margin: 0; font-size: clamp(42px, 8vw, 82px); letter-spacing: .06em; }
     #mapCards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
