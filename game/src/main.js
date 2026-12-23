@@ -296,6 +296,8 @@ function playGameTone(frequency, duration = .16) {
 function feed(message) {
   document.querySelector('#hudTop').textContent = message;
   const banner = document.querySelector('#hudCount');
+  banner.classList.remove('countdownNotice');
+  banner.classList.add('eventNotice');
   banner.textContent = message;
   banner.style.opacity = '1';
   eventBannerTimer = .9;
@@ -358,10 +360,15 @@ function update(deltaTime) {
   raceTime += raceStarted ? deltaTime : 0;
   if (!titleActive && !characterSelectActive && !raceStarted && !raceFinished) {
     countdown -= deltaTime;
-    document.querySelector('#hudCount').textContent = countdown > 0 ? String(Math.ceil(countdown)) : 'GO!';
+    const countdownBanner = document.querySelector('#hudCount');
+    countdownBanner.classList.remove('eventNotice');
+    countdownBanner.classList.add('countdownNotice');
+    countdownBanner.style.opacity = '1';
+    countdownBanner.textContent = countdown > 0 ? String(Math.ceil(countdown)) : 'GO!';
     if (countdown <= -.65) {
       raceStarted = true;
       document.querySelector('#hudCount').textContent = '';
+      document.querySelector('#hudCount').classList.remove('countdownNotice');
       document.querySelector('#readout').style.display = 'none';
     }
   }
