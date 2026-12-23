@@ -38,7 +38,7 @@ export function createKart(character = {}) {
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
   const suitMaterial = new THREE.MeshStandardMaterial({ color: character.suit ?? 0x27d7c5 });
   const helmetMaterial = new THREE.MeshStandardMaterial({ color: character.helmet ?? 0xffd948, roughness: .35 });
-  const faceMaterial = new THREE.MeshStandardMaterial({ color: character.skin ?? 0xf2b889 });
+  const faceMaterial = new THREE.MeshStandardMaterial({ color: character.skin ?? 0xf2b889, roughness: .72 });
   const trimMaterial = new THREE.MeshStandardMaterial({ color: 0xfff2d1 });
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -110,8 +110,8 @@ export function createKart(character = {}) {
   const steeringWheel = add(new THREE.TorusGeometry(.22, .035, 8, 18), darkMaterial, 0, .66, -.55);
   steeringWheel.rotation.x = .16;
   add(new THREE.SphereGeometry(.17, 16, 12), faceMaterial, 0, 1.28, -.1);
-  const headTop = add(new THREE.SphereGeometry(.2, 16, 12), helmetMaterial, 0, 1.4, -.08);
-  headTop.scale.set(1.02, .78, 1.08);
+  const headTop = add(new THREE.SphereGeometry(.31, 24, 18), helmetMaterial, 0, 1.42, -.08);
+  headTop.scale.set(1, .9, 1.04);
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x17212b, roughness: .35 });
   const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xfff7eb, roughness: .4 });
   for (const side of [-1, 1]) {
@@ -128,6 +128,42 @@ export function createKart(character = {}) {
   add(new THREE.ConeGeometry(.025, .08, 5), faceMaterial, 0, 1.25, -.27).rotation.x = -Math.PI / 2;
   const mouth = add(new THREE.BoxGeometry(.07, .012, .012), eyeMaterial, 0, 1.205, -.245);
   mouth.rotation.z = -.04;
+  const visorMaterial = new THREE.MeshStandardMaterial({ color: character.id === 'tide-king' ? 0x062b3a : 0x10151f, metalness: .28, roughness: .2 });
+  const visor = add(new THREE.SphereGeometry(.29, 20, 12, 0, Math.PI, .58, .58), visorMaterial, 0, 1.42, -.07);
+  visor.scale.set(1.05, .92, 1.08);
+  visor.rotation.y = Math.PI;
+  const visorBand = add(new THREE.BoxGeometry(.52, .16, .045), visorMaterial, 0, 1.32, -.315);
+  visorBand.rotation.z = -.03;
+  const glintColor = character.id === 'tide-king' ? 0x61efff : character.id === 'shadow-lynx' ? 0xd595ff : 0xa8dfff;
+  add(new THREE.BoxGeometry(.28, .018, .018), new THREE.MeshBasicMaterial({ color: glintColor }), -.02, 1.46, -.31).rotation.z = -.08;
+  const helmetStripeMaterial = new THREE.MeshStandardMaterial({ color: character.id === 'tide-king' ? 0xf4eed8 : character.suit ?? 0xf7f0e5, metalness: .18, roughness: .35 });
+  if (['captain-comet', 'tide-king', 'emerald-beacon'].includes(character.id)) {
+    for (const side of [-1, 1]) {
+      const stripe = add(new THREE.BoxGeometry(.09, .025, .4), helmetStripeMaterial, side * .12, 1.68, -.06);
+      stripe.rotation.x = -.15;
+    }
+  }
+  if (character.id === 'captain-comet') {
+    const star = add(new THREE.ConeGeometry(.09, .15, 5), new THREE.MeshStandardMaterial({ color: 0xffe264 }), 0, 1.69, -.28);
+    star.rotation.z = Math.PI;
+  } else if (character.id === 'velocity-vex') {
+    for (const side of [-1, 1]) {
+      const wing = add(new THREE.ConeGeometry(.09, .32, 4), new THREE.MeshStandardMaterial({ color: 0xf24534 }), side * .27, 1.44, -.05);
+      wing.rotation.z = side * -.85;
+    }
+    add(new THREE.ConeGeometry(.075, .24, 4), new THREE.MeshStandardMaterial({ color: 0xe43a2f }), 0, 1.62, -.28).rotation.z = .4;
+  } else if (character.id === 'steel-titan') {
+    for (const side of [-1, 1]) {
+      const plate = add(new THREE.BoxGeometry(.12, .27, .06), new THREE.MeshStandardMaterial({ color: 0xd84243, metalness: .28 }), side * .22, 1.4, -.24);
+      plate.rotation.z = side * -.3;
+    }
+  } else if (character.id === 'night-knight') {
+    const silver = new THREE.MeshStandardMaterial({ color: 0xd8e0e3, metalness: .35, roughness: .3 });
+    for (const side of [-1, 1]) {
+      const brow = add(new THREE.BoxGeometry(.3, .045, .04), silver, side * .12, 1.47, -.31);
+      brow.rotation.z = side * -.3;
+    }
+  }
   const hairMaterial = new THREE.MeshStandardMaterial({ color: character.hair ?? 0x33241e, roughness: .8 });
   if (character.female) {
     for (const side of [-1, 1]) {
@@ -136,6 +172,14 @@ export function createKart(character = {}) {
     }
     const hairBack = add(new THREE.CapsuleGeometry(.11, .22, 4, 7), hairMaterial, 0, 1.23, .13);
     hairBack.rotation.x = Math.PI / 2;
+    if (character.id === 'amazon-astra') {
+      for (let flame = 0; flame < 7; flame++) {
+        const angle = flame / 7 * Math.PI * 1.5 + Math.PI * .75;
+        const lock = add(new THREE.ConeGeometry(.075, .34 + flame % 3 * .05, 5), hairMaterial, Math.cos(angle) * .23, 1.59, Math.sin(angle) * .22);
+        lock.rotation.z = -Math.cos(angle) * .7;
+        lock.rotation.x = Math.sin(angle) * .5;
+      }
+    }
   } else if (character.silhouette === 'stream') {
     for (const side of [-1, 1]) {
       const stripe = add(new THREE.ConeGeometry(.045, .34, 5), trimMaterial, side * .11, 1.36, .09);
@@ -168,6 +212,13 @@ export function createKart(character = {}) {
       const ear = add(new THREE.ConeGeometry(.12, .4, 5), helmetMaterial, side * .14, 1.63, -.08);
       ear.rotation.z = side * -.22;
     }
+  }
+  if (character.id === 'shadow-lynx') {
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, .68, .45), new THREE.Vector3(.12, .72, .72),
+      new THREE.Vector3(.28, .94, .88), new THREE.Vector3(.22, 1.08, .98),
+    ]);
+    add(new THREE.TubeGeometry(tailCurve, 12, .055, 8, false), helmetMaterial, 0, 0, 0);
   }
   if (character.silhouette === 'tiara') {
     const tiara = add(new THREE.BoxGeometry(.36, .08, .12), trimMaterial, 0, 1.53, -.12);
