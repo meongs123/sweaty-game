@@ -377,6 +377,60 @@ function createCypressGrove(scene, track, assets) {
   }
 }
 
+function createFlowerPatches(scene, track, assets, mapId) {
+  const flowerCount = 420;
+  const stemMaterial = new THREE.MeshStandardMaterial({ color: 0x3d7842, roughness: .95 });
+  const leafMaterial = new THREE.MeshStandardMaterial({ color: 0x4c914b, roughness: .92 });
+  const petalPalette = mapId === 2
+    ? [0xffd36c, 0xf3e5c9, 0xc77b52, 0x8da9cc]
+    : mapId === 4
+      ? [0xffd75a, 0xf3eee0, 0xe57a5a, 0xb56bce]
+      : [0xf7df6b, 0xf5eee0, 0xf28372, 0xa77ad1];
+  const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(.025, .045, .38, 6), stemMaterial, flowerCount);
+  const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), leafMaterial, flowerCount * 2);
+  const petalGeometry = new THREE.SphereGeometry(1, 8, 6);
+  const petals = new THREE.InstancedMesh(petalGeometry, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .72 }), flowerCount * 5);
+  const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(.075, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffc94c, roughness: .62 }), flowerCount);
+
+  for (let index = 0; index < flowerCount; index++) {
+    const progress = safeProgress(index, flowerCount);
+    const side = index % 2 ? 1 : -1;
+    const lateral = side * (19.5 + (index % 7) * 1.55);
+    const size = .72 + (index % 5) * .1;
+    const base = placeAtTrack(track, progress, lateral, .2);
+    setTransform(stems, index, base.clone().add(new THREE.Vector3(0, .19 * size, 0)), size);
+
+    for (let leaf = 0; leaf < 2; leaf++) {
+      const leafPose = new THREE.Object3D();
+      leafPose.position.copy(base).add(new THREE.Vector3(leaf ? .11 : -.11, .19 * size, leaf ? .02 : -.02));
+      leafPose.scale.set(.16 * size, .045 * size, .07 * size);
+      leafPose.rotation.z = leaf ? -.4 : .4;
+      leafPose.updateMatrix();
+      leaves.setMatrixAt(index * 2 + leaf, leafPose.matrix);
+    }
+
+    for (let petal = 0; petal < 5; petal++) {
+      const angle = petal / 5 * Math.PI * 2;
+      const petalPose = new THREE.Object3D();
+      petalPose.position.copy(base).add(new THREE.Vector3(Math.cos(angle) * .14 * size, .4 * size, Math.sin(angle) * .14 * size));
+      petalPose.scale.set(.13 * size, .065 * size, .095 * size);
+      petalPose.rotation.y = -angle;
+      petalPose.updateMatrix();
+      const instance = index * 5 + petal;
+      petals.setMatrixAt(instance, petalPose.matrix);
+      petals.setColorAt(instance, new THREE.Color(petalPalette[(index + Math.floor(index / 7)) % petalPalette.length]));
+    }
+
+    const center = new THREE.Object3D();
+    center.position.copy(base).add(new THREE.Vector3(0, .42 * size, 0));
+    center.scale.setScalar(size);
+    center.updateMatrix();
+    centers.setMatrixAt(index, center.matrix);
+    if (index % 18 === 0) registerAsset(assets, base, progress, .48);
+  }
+  scene.add(stems, leaves, petals, centers);
+}
+
 function createStripedTents(scene, track, assets) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -1197,6 +1251,7 @@ export function createEnvironment(scene, track, mapId = 1) {
     createTreeInstances(scene, track, registeredAssets);
     createPaintedPineGroves(scene, track, registeredAssets, 30);
     createPalmGroves(scene, track, registeredAssets, 12);
+    createFlowerPatches(scene, track, registeredAssets, mapId);
     createInstancedGroundDetails(scene, track, registeredAssets);
     createBuildingsAndBillboards(scene, track, registeredAssets);
     createStripedTents(scene, track, registeredAssets);
@@ -1208,6 +1263,7 @@ export function createEnvironment(scene, track, mapId = 1) {
     createArenaFeatures(scene, track, registeredAssets);
   } else if (mapId === 2) {
     createTreeInstances(scene, track, registeredAssets, mapId);
+    createFlowerPatches(scene, track, registeredAssets, mapId);
     createMountainFeatures(scene, track, registeredAssets);
   } else if (mapId === 3) {
     createCityFeatures(scene, track, registeredAssets);
@@ -1216,6 +1272,7 @@ export function createEnvironment(scene, track, mapId = 1) {
     createTreeInstances(scene, track, registeredAssets, mapId);
     createPalmGroves(scene, track, registeredAssets, 16);
     createCypressGrove(scene, track, registeredAssets);
+    createFlowerPatches(scene, track, registeredAssets, mapId);
     createFarmFeatures(scene, track, registeredAssets);
   }
 
