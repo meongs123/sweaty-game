@@ -43,7 +43,7 @@ function addContinuousCurbs(scene, track, audit) {
 }
 function addGuardrails(scene, track, audit) {
   const postMaterial = new THREE.MeshStandardMaterial({ color: 0xd1d6d4, metalness: .5, roughness: .4 });
-  const railMaterial = new THREE.MeshStandardMaterial({ color: 0xaeb9bc, metalness: .62, roughness: .35 });
+  const railMaterial = new THREE.MeshStandardMaterial({ color: 0x76e8f2, emissive: 0x168eb2, emissiveIntensity: 1.8, metalness: .62, roughness: .22 });
   const postCount = 800;
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.18, .75, .22), postMaterial, postCount * 2);
   const railSegments = new THREE.InstancedMesh(new THREE.BoxGeometry(.2, .12, 1.65), railMaterial, postCount * 2);
@@ -85,7 +85,7 @@ function addTireStacks(scene, track, audit) {
 }
 
 function addChevronSigns(scene, track, audit) {
-  const signMaterial = new THREE.MeshStandardMaterial({ color: 0xffdc65, emissive: 0x483600 });
+  const signMaterial = new THREE.MeshStandardMaterial({ color: 0xff75d3, emissive: 0xa11e77, emissiveIntensity: 1.6 });
   const arrowMaterial = new THREE.MeshStandardMaterial({ color: 0x27364a });
   for (const progress of [.12, .4, .69]) {
     const heading = Math.atan2(track.tangent(progress).x, track.tangent(progress).z);

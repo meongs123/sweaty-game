@@ -48,8 +48,8 @@ function createSky(scene, track, mapId = 1) {
   const colors = [];
   for (let index = 0; index < skyGeometry.attributes.position.count; index++) {
     const height = Math.max(0, Math.min(1, skyGeometry.attributes.position.getY(index) / 700));
-    const base = mapId === 2 ? [.50, .55, .58] : mapId === 3 ? [.58, .72, .80] : mapId === 4 ? [.38, .72, .82] : [.48, .68, .82];
-    colors.push(base[0] + height * .16, base[1] + height * .14, base[2] + height * .12);
+    const base = [.62, .27, .38];
+    colors.push(base[0] + height * .17, base[1] + height * .19, base[2] + height * .2);
   }
   skyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   scene.add(new THREE.Mesh(skyGeometry, new THREE.MeshBasicMaterial({
@@ -59,13 +59,13 @@ function createSky(scene, track, mapId = 1) {
   })));
 
   const sun = new THREE.Mesh(
-    new THREE.SphereGeometry(16, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0xffefbc }),
+    new THREE.SphereGeometry(18, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffc06e }),
   );
-  sun.position.set(-150, 125, -310);
+  sun.position.set(-150, 32, -310);
   scene.add(sun);
 
-  const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xfffdf5, roughness: 1 });
+  const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffaeae, emissive: 0x6b2e43, roughness: 1 });
   const cloudGeometry = new THREE.SphereGeometry(1, 12, 8);
   for (let cloudIndex = 0; cloudIndex < 24; cloudIndex++) {
     const cloud = new THREE.Group();
@@ -216,7 +216,7 @@ function createGrandstand(scene, track, assets, wavingArms, progress = .015, lat
 
 function createLampsAndContainers(scene, track, assets) {
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x384958, metalness: .35 });
-  const glowMaterial = new THREE.MeshBasicMaterial({ color: 0xffedac });
+  const glowMaterial = new THREE.MeshStandardMaterial({ color: 0x9ff7ff, emissive: 0x38dfff, emissiveIntensity: 2.4, roughness: .18 });
   const lampProgresses = Array.from({ length: 22 }, (_, index) => safeProgress(index, 22));
   for (const progress of lampProgresses) {
     for (const side of [-1, 1]) {

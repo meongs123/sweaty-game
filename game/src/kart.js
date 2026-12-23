@@ -11,6 +11,10 @@ const EAR_GEOMETRY = new THREE.SphereGeometry(.045, 8, 6);
 const HUB_STRIPE_GEOMETRY = new THREE.TorusGeometry(.23, .025, 5, 14);
 const TREAD_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x10151d, roughness: .96 });
 const METAL_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xc7d0d2, metalness: .65, roughness: .3 });
+const RIVET_GEOMETRY = new THREE.SphereGeometry(.025, 6, 5);
+const DIAL_GEOMETRY = new THREE.CylinderGeometry(.055, .055, .025, 12);
+const SUSPENSION_GEOMETRY = new THREE.CylinderGeometry(.025, .025, .42, 6);
+const HEADLIGHT_GEOMETRY = new THREE.SphereGeometry(.075, 10, 8);
 
 export function addToonOutline(root, thickness = .055) {
   const sourceMeshes = [];
@@ -29,10 +33,10 @@ export function addToonOutline(root, thickness = .055) {
 }
 
 // Meter scale audit: chassis 2.2 m long × 1.4 m wide; rear tires Ø0.55 m,
-// front tires Ø0.45 m; driver head Ø0.28 m with a Ø0.36 m helmet.
+// front tires Ø0.45 m; chibi helmet diameter about 0.62 m.
 export function createKart(character = {}) {
   const root = new THREE.Group();
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: character.body ?? 0xf34d3d, roughness: .48 });
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: character.body ?? 0xf34d3d, roughness: .2, metalness: .24 });
   const darkMaterial = character.id === 'night-knight'
     ? new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: .85 })
     : new THREE.MeshStandardMaterial({ color: 0x1c2636, roughness: .8 });
@@ -80,6 +84,12 @@ export function createKart(character = {}) {
     sidePod.scale.set(.16, .2, .76);
     const exhaust = add(new THREE.CylinderGeometry(.055, .055, .22, 10), darkMaterial, side * .32, .25, .92);
     exhaust.rotation.x = Math.PI / 2;
+    const exhaustTip = add(new THREE.CylinderGeometry(.07, .055, .12, 10), METAL_MATERIAL, side * .32, .25, .99);
+    exhaustTip.rotation.x = Math.PI / 2;
+    const suspension = new THREE.Mesh(SUSPENSION_GEOMETRY, METAL_MATERIAL);
+    suspension.position.set(side * .52, .32, .12);
+    suspension.rotation.x = Math.PI / 2.8;
+    root.add(suspension);
   }
 
   add(new THREE.BoxGeometry(.72, .48, .58), darkMaterial, 0, .53, .28);
@@ -87,6 +97,7 @@ export function createKart(character = {}) {
   torso.rotation.x = -.12;
   add(new THREE.CylinderGeometry(.075, .09, .14, 10), faceMaterial, 0, 1.12, -.1);
   add(new THREE.BoxGeometry(.38, .075, .25), darkMaterial, 0, .61, -.12);
+  add(new THREE.BoxGeometry(.13, .11, .035), new THREE.MeshStandardMaterial({ color: 0xf4cf62, metalness: .4 }), 0, .61, -.27);
   add(new THREE.BoxGeometry(.045, .35, .025), trimMaterial, 0, .82, -.305);
   for (const side of [-1, 1]) {
     const shoulder = add(new THREE.SphereGeometry(.16, 12, 8), trimMaterial, side * .24, 1.02, -.08);
@@ -134,9 +145,17 @@ export function createKart(character = {}) {
   visor.rotation.y = Math.PI;
   const visorBand = add(new THREE.BoxGeometry(.52, .16, .045), visorMaterial, 0, 1.32, -.315);
   visorBand.rotation.z = -.03;
+  const visorReflection = add(new THREE.BoxGeometry(.18, .025, .018), new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: .85 }), -.14, 1.36, -.345);
+  visorReflection.rotation.z = -.25;
+  const chinGuard = add(new THREE.BoxGeometry(.34, .1, .11), helmetMaterial, 0, 1.19, -.22);
+  chinGuard.rotation.x = -.12;
   const glintColor = character.id === 'tide-king' ? 0x61efff : character.id === 'shadow-lynx' ? 0xd595ff : 0xa8dfff;
   add(new THREE.BoxGeometry(.28, .018, .018), new THREE.MeshBasicMaterial({ color: glintColor }), -.02, 1.46, -.31).rotation.z = -.08;
   const helmetStripeMaterial = new THREE.MeshStandardMaterial({ color: character.id === 'tide-king' ? 0xf4eed8 : character.suit ?? 0xf7f0e5, metalness: .18, roughness: .35 });
+  for (const side of [-1, 1]) {
+    const earPod = add(new THREE.CylinderGeometry(.07, .07, .08, 12), helmetStripeMaterial, side * .31, 1.4, -.07);
+    earPod.rotation.z = Math.PI / 2;
+  }
   if (['captain-comet', 'tide-king', 'emerald-beacon'].includes(character.id)) {
     for (const side of [-1, 1]) {
       const stripe = add(new THREE.BoxGeometry(.09, .025, .4), helmetStripeMaterial, side * .12, 1.68, -.06);
@@ -156,6 +175,7 @@ export function createKart(character = {}) {
     for (const side of [-1, 1]) {
       const plate = add(new THREE.BoxGeometry(.12, .27, .06), new THREE.MeshStandardMaterial({ color: 0xd84243, metalness: .28 }), side * .22, 1.4, -.24);
       plate.rotation.z = side * -.3;
+      for (let rivet = 0; rivet < 4; rivet++) add(RIVET_GEOMETRY, METAL_MATERIAL, side * (.22 + (rivet % 2) * .05), 1.31 + Math.floor(rivet / 2) * .12, -.29);
     }
   } else if (character.id === 'night-knight') {
     const silver = new THREE.MeshStandardMaterial({ color: 0xd8e0e3, metalness: .35, roughness: .3 });
@@ -206,6 +226,12 @@ export function createKart(character = {}) {
     const cape = new THREE.Mesh(new THREE.ShapeGeometry(capeShape), new THREE.MeshStandardMaterial({ color: character.cape, side: THREE.DoubleSide }));
     cape.position.set(0, 0, .42); cape.rotation.x = .08; root.add(cape);
     root.userData.cape = cape;
+    const innerShape = new THREE.Shape();
+    innerShape.moveTo(-.14, .82); innerShape.lineTo(.14, .82); innerShape.lineTo(.47, .24); innerShape.lineTo(-.47, .24); innerShape.closePath();
+    const innerColor = character.id === 'night-knight' ? 0xffffff : character.suit ?? 0xffe5d5;
+    const innerCape = new THREE.Mesh(new THREE.ShapeGeometry(innerShape), new THREE.MeshStandardMaterial({ color: innerColor, side: THREE.DoubleSide }));
+    innerCape.position.set(0, .015, .435); root.add(innerCape);
+    root.userData.innerCape = innerCape;
   }
   if (character.silhouette === 'ears') {
     for (const side of [-1, 1]) {
@@ -248,6 +274,21 @@ export function createKart(character = {}) {
   const wingMaterial = character.id === 'night-knight' ? new THREE.MeshStandardMaterial({ color: 0x171b24, metalness: .3 }) : bodyMaterial;
   add(new THREE.BoxGeometry(1.35, .12, .22), wingMaterial, 0, .98, .88);
   for (const side of [-1, 1]) add(new THREE.BoxGeometry(.08, .42, .08), darkMaterial, side * .5, .78, .82);
+  for (const side of [-1, 1]) {
+    const endplate = add(new THREE.BoxGeometry(.11, .38, .2), wingMaterial, side * .68, 1.04, .88);
+    endplate.rotation.z = side * -.12;
+    add(new THREE.SphereGeometry(.065, 8, 6), helmetMaterial, side * .68, 1.05, .77);
+  }
+  const dashboard = add(new THREE.BoxGeometry(.52, .12, .18), darkMaterial, 0, .63, -.4);
+  dashboard.rotation.x = -.2;
+  for (let dial = 0; dial < 3; dial++) {
+    const gauge = add(DIAL_GEOMETRY, new THREE.MeshStandardMaterial({ color: [0x61d8ec, 0xe9c75c, 0xeb6c5e][dial] }), (dial - 1) * .15, .705, -.43);
+    gauge.rotation.x = Math.PI / 2;
+  }
+  for (const side of [-1, 1]) {
+    const light = add(HEADLIGHT_GEOMETRY, new THREE.MeshStandardMaterial({ color: 0xfff0a2, emissive: 0xffcc56, emissiveIntensity: .5 }), side * .42, .43, -.92);
+    light.scale.set(1.1, .7, .45);
+  }
   if (character.id === 'night-knight' || character.id === 'shadow-lynx' || character.id === 'captain-comet') {
     for (const side of [-1, 1]) {
       const fin = add(new THREE.ConeGeometry(.24, .72, 4), character.id === 'shadow-lynx' ? helmetMaterial : wingMaterial, side * .56, 1.04, .87);
@@ -297,6 +338,15 @@ export function createKart(character = {}) {
       const hubMaterial = character.id === 'tide-king' ? new THREE.MeshStandardMaterial({ color: 0xf0cf69, metalness: .5 }) : trimMaterial;
       const hub = add(new THREE.CylinderGeometry(spec.radius * .42, spec.radius * .42, .2, 12), hubMaterial, side * .56, spec.radius, spec.z);
       hub.rotation.z = Math.PI / 2;
+      const disc = add(new THREE.CylinderGeometry(spec.radius * .62, spec.radius * .62, .045, 14), METAL_MATERIAL, side * .43, spec.radius, spec.z);
+      disc.rotation.z = Math.PI / 2;
+      const stripeColor = character.id === 'night-knight' || character.id === 'steel-titan' ? 0xe74449
+        : character.id === 'captain-comet' ? 0xf6f3ec
+          : character.id === 'velocity-vex' ? 0xffd64c
+            : character.id === 'shadow-lynx' ? 0xa967ed : character.body;
+      const sidewall = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * .78, .018, 5, 14), new THREE.MeshStandardMaterial({ color: stripeColor }));
+      sidewall.position.set(side * .67, spec.radius, spec.z); sidewall.rotation.y = Math.PI / 2; root.add(sidewall);
+      const hubMark = add(new THREE.SphereGeometry(.055, 8, 6), new THREE.MeshStandardMaterial({ color: stripeColor, emissive: character.id === 'emerald-beacon' ? 0x1c7542 : 0x000000 }), side * .79, spec.radius, spec.z);
       wheels.push(tire, hub);
       for (let tread = 0; tread < 10; tread++) {
         const angle = tread / 10 * Math.PI * 2;
@@ -322,6 +372,7 @@ export function createKart(character = {}) {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * .3, .025, 6, 12), new THREE.MeshBasicMaterial({ color: 0x55ff9b }));
         ring.position.set(side * .68, spec.radius, spec.z); ring.rotation.y = Math.PI / 2; root.add(ring); wheels.push(ring);
       }
+      wheels.push(disc, sidewall, hubMark);
     }
   }
   root.userData.wheels = wheels;
@@ -334,5 +385,9 @@ export function updateKart(kart, speed, steer, deltaTime) {
   for (const wheel of kart.userData.wheels) wheel.rotation.x += speed * deltaTime * 2;
   kart.rotation.z += (steer * .08 - kart.rotation.z) * Math.min(1, deltaTime * 8);
   for (const flame of kart.userData.boostFlames) flame.visible = kart.userData.boosting;
-  if (kart.userData.cape) kart.userData.cape.rotation.z = Math.sin(performance.now() * .004 + speed * .05) * Math.min(.16, Math.abs(speed) * .004);
+  if (kart.userData.cape) {
+    const wave = Math.sin(performance.now() * .004 + speed * .05) * Math.min(.16, Math.abs(speed) * .004);
+    kart.userData.cape.rotation.z = wave;
+    if (kart.userData.innerCape) kart.userData.innerCape.rotation.z = wave;
+  }
 }

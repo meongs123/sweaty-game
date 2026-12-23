@@ -33,10 +33,10 @@ renderer.setSize(innerWidth, innerHeight);
 document.querySelector('#world').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(MAPS[selectedMap].sky, 180, MAPS[selectedMap].fog);
-scene.add(new THREE.HemisphereLight(0xddeaff, 0x43583b, 2.2));
-const sunlight = new THREE.DirectionalLight(0xffe2b4, 2.7);
-sunlight.position.set(-80, 120, -90);
+scene.fog = new THREE.Fog(0xd87878, 140, Math.min(MAPS[selectedMap].fog, 470));
+scene.add(new THREE.HemisphereLight(0xffd0ca, 0x302c4c, 2.5));
+const sunlight = new THREE.DirectionalLight(0xff9a6e, 3.1);
+sunlight.position.set(-80, 38, -90);
 sunlight.castShadow = false;
 scene.add(sunlight);
 
@@ -90,6 +90,7 @@ const bananas = [];
 const missiles = [];
 let shieldMesh = null;
 let slipstreamCharge = 0;
+let eventBannerTimer = 0;
 const keys = new Set();
 let frozen = Boolean(shot);
 let countdown = demo ? 0 : 3;
@@ -283,7 +284,11 @@ function playGameTone(frequency, duration = .16) {
   oscillator.start(); oscillator.stop(audioContext.currentTime + duration);
 }
 
-function feed(message) { document.querySelector('#hudTop').textContent = message; }
+function feed(message) {
+  document.querySelector('#hudTop').textContent = message;
+  document.querySelector('#hudCount').textContent = message;
+  eventBannerTimer = .9;
+}
 
 function useItem(owner, item, isPlayer = false) {
   if (!item) return;
@@ -331,6 +336,10 @@ function spawnImpactParticles(position, color) {
   }
 }
 function update(deltaTime) {
+  if (eventBannerTimer > 0) {
+    eventBannerTimer -= deltaTime;
+    if (eventBannerTimer <= 0 && raceStarted) document.querySelector('#hudCount').textContent = '';
+  }
   updateRaceItems(raceItems, deltaTime, raceTime);
   raceTime += raceStarted ? deltaTime : 0;
   if (!titleActive && !characterSelectActive && !raceStarted && !raceFinished) {
@@ -453,9 +462,7 @@ function update(deltaTime) {
   const standings = [{ progress: (playerLap - 1) + nearest.progress, player: true }, ...bots.map(bot => ({ progress: (bot.lap - 1) + bot.progress }))].sort((a, b) => b.progress - a.progress);
   position = standings.findIndex(entry => entry.player) + 1;
   updateHud(nearest.progress);
-  if (!testDirection && !selfTest) {
-    document.querySelector('#readout').textContent = `${Math.round(Math.abs(vehicle.speed) * 3.6)} km/h`;
-  }
+  if (!testDirection && !selfTest) document.querySelector('#readout').textContent = `${Math.round(Math.abs(vehicle.speed) * 3.6)} km/h · DRIFT ${Math.round(vehicle.driftCharge * 100)}%`;
 }
 
 function updateHud(playerProgress) {
@@ -463,7 +470,7 @@ function updateHud(playerProgress) {
   const minutes = String(Math.floor(raceTime / 60)).padStart(2, '0');
   const seconds = String(Math.floor(raceTime % 60)).padStart(2, '0');
   document.querySelector('#hudRace').innerHTML = `LAP ${playerLap} / 3 · ${minutes}:${seconds}`;
-  if (!testDirection && !selfTest) document.querySelector('#readout').textContent = `${Math.round(Math.abs(vehicle.speed) * 3.6)} km/h`;
+  if (!testDirection && !selfTest) document.querySelector('#readout').textContent = `${Math.round(Math.abs(vehicle.speed) * 3.6)} km/h · DRIFT ${Math.round(vehicle.driftCharge * 100)}%`;
   document.querySelector('#hudPosition').textContent = ordinal;
   const canvas = document.querySelector('#hudMap'), context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height); context.strokeStyle = '#fff'; context.lineWidth = 9;

@@ -27,7 +27,7 @@ export function createRaceItems(scene, track) {
   for (const progress of [.29, .58, .88]) {
     const group = new THREE.Group();
     for (let arrow = 0; arrow < 5; arrow++) {
-      const chevron = new THREE.Mesh(new THREE.BoxGeometry(1.2, .07, .32), new THREE.MeshBasicMaterial({ color: 0xff7c24 }));
+      const chevron = new THREE.Mesh(new THREE.BoxGeometry(1.2, .07, .32), new THREE.MeshStandardMaterial({ color: 0xff813d, emissive: 0xff3c92, emissiveIntensity: 1.7, roughness: .25 }));
       chevron.rotation.y = Math.PI / 4;
       chevron.position.set((arrow - 2) * 1.5, .13, 0);
       group.add(chevron);

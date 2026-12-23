@@ -80,8 +80,31 @@ export function createTrack(scene, mapId = 1) {
   roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   roadGeometry.setIndex(indices);
   roadGeometry.computeVertexNormals();
-  const asphalt = new THREE.MeshStandardMaterial({ color: 0x343840, roughness: .94, side: THREE.DoubleSide });
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x20232f, roughness: .2, metalness: .34, side: THREE.DoubleSide, emissive: 0x120b19, emissiveIntensity: .16 });
   scene.add(new THREE.Mesh(roadGeometry, asphalt));
+
+  for (const [edgeIndex, edge] of [-1, 1].entries()) {
+    const edgePositions = [];
+    const edgeIndices = [];
+    for (let index = 0; index <= SAMPLES; index++) {
+      const progress = index / SAMPLES;
+      const point = spline.getPointAt(progress);
+      const side = sideOf(spline.getTangentAt(progress));
+      const center = point.addScaledVector(side, edge * (ROAD_HALF_WIDTH - .12));
+      const across = side.clone().multiplyScalar(.075);
+      edgePositions.push(center.x - across.x, .15, center.z - across.z, center.x + across.x, .15, center.z + across.z);
+      if (index < SAMPLES) {
+        const first = index * 2;
+        edgeIndices.push(first, first + 2, first + 1, first + 1, first + 2, first + 3);
+      }
+    }
+    const glowGeometry = new THREE.BufferGeometry();
+    glowGeometry.setAttribute('position', new THREE.Float32BufferAttribute(edgePositions, 3));
+    glowGeometry.setIndex(edgeIndices);
+    glowGeometry.computeVertexNormals();
+    const glowMaterial = new THREE.MeshBasicMaterial({ color: edgeIndex ? 0xff3fba : 0x37ecff, side: THREE.DoubleSide });
+    scene.add(new THREE.Mesh(glowGeometry, glowMaterial));
+  }
 
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(900, 900),
